@@ -294,13 +294,13 @@ func (m model) splashRows() []string {
 	rows = append(rows, "")
 	rows = append(rows, m.styles.app.Render(center(appVersion)))
 	rows = append(rows, "")
-	rows = append(rows, m.styles.app.Render(center("Connected to: "+room)))
+	rows = append(rows, center(m.styles.app.Render("Connected to: ")+m.styles.accent.Render(room)))
 	historyStatus := "FALSE"
 	if m.historyEnabled {
 		historyStatus = "TRUE"
 	}
-	rows = append(rows, m.styles.app.Render(center("History Enabled: "+historyStatus)))
-	rows = append(rows, m.styles.app.Render(center(fmt.Sprintf("Online users: %d", m.onlineCount))))
+	rows = append(rows, center(m.styles.app.Render("History Enabled: ")+m.styles.accent.Render(historyStatus)))
+	rows = append(rows, center(m.styles.app.Render("Online users: ")+m.styles.accent.Render(fmt.Sprint(m.onlineCount))))
 	rows = append(rows, "")
 	rows = append(rows, m.styles.accent.Render(center("[COMMANDS]")))
 	rows = append(rows, m.styles.accent.Render(center("[THEMES]")))
