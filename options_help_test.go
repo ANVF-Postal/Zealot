@@ -144,3 +144,12 @@ func TestExpandedHelpOnlyAccentsChoiceName(t *testing.T){
  want:=normal.Foreground(lipgloss.Color(m.cfg.Theme.AccentColor)).Render("On")+normal.Render(": Enable the setting.")
  if line!=want{t.Fatalf("choice style: %q want %q",line,want)}
 }
+
+func TestOptionsRowLayoutExhaustedLabelBudget(t *testing.T){
+ row:=optionsRow{label:"Adaptive height",value:"[ OFF ]"}
+ for width:=0;width<=20;width++{
+  label,value,start:=optionsRowLayout(row,width)
+  if start<lipgloss.Width(label) || start+lipgloss.Width(value)>width{t.Fatalf("width %d: label=%q value=%q start=%d",width,label,value,start)}
+  if start<=1 && label!=""{t.Fatalf("width %d: exhausted label budget produced %q",width,label)}
+ }
+}

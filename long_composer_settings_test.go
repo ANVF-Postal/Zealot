@@ -96,3 +96,20 @@ func TestComposerEnterUsesPhysicalKeyModifiers(t *testing.T){
   if !strings.HasSuffix(updated.(model).input.Value(),"\n"){t.Fatal("modified enter did not insert newline")}
  }
 }
+
+func TestDedicatedNewlineShortcut(t *testing.T){
+ for _,enabled:=range []bool{false,true}{
+  for _,code:=range []rune{'n','j'}{
+   cfg:=defaultConfig()
+   cfg.LongShiftEnterSend=enabled
+   m:=newModel(cfg,"default",false,nil)
+   m.width,m.height=80,30
+   m.connected=false
+   m.resizeInput()
+   m.input.SetValue("/long hello")
+   m.input.MoveToEnd()
+   updated,_:=m.Update(tea.KeyPressMsg{Code:code,Mod:tea.ModCtrl})
+   if got:=updated.(model).input.Value();got!="/long hello\n"{t.Fatalf("Ctrl+%c enabled=%v: %q",code,enabled,got)}
+  }
+ }
+}

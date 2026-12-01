@@ -1332,7 +1332,7 @@ func (m model) Update(
 				return m, nil
 			}
 
-		case "shift+enter", "ctrl+j":
+		case "shift+enter", "ctrl+n", "ctrl+j":
 			if composerKeystroke(keyMsg)=="shift+enter" && m.longSendUsesShiftEnter(){
 				m.sendCurrentMessage()
 				if m.fxSalt==0 {m.fxSalt=uint64(time.Now().UnixNano())}
@@ -1392,7 +1392,7 @@ func (m model) Update(
 	// -------------------------------------------------------------------------
 
 	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
-		if m.connected && isTextInputKey(keyMsg) && m.themeEditField == "" && !m.themePackNaming {
+		if m.connected && (handledNewline || isTextInputKey(keyMsg)) && m.themeEditField == "" && !m.themePackNaming {
 
 			// Start blinking only when there is actual text.
 			blinkCmd := m.startCursorBlink()
@@ -1552,7 +1552,7 @@ func isTextInputKey(
 
 	// Editing keys.
 	switch msg.String() {
-	case "backspace", "delete", "shift+enter", "ctrl+j":
+	case "backspace", "delete", "shift+enter", "ctrl+n", "ctrl+j":
 		return true
 	}
 

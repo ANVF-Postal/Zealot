@@ -276,9 +276,12 @@ func (m *model) optionsClick(x,y int) {
 
 // The renderer and mouse hitboxes share the same cell geometry.
 func optionsRowLayout(row optionsRow,width int)(label,value string,start int){
-	value=truncateANSI(row.value,max(0,width-1))
+	// truncateANSI deliberately clamps its width to at least one cell.
+	// An exhausted label budget must instead produce no visible label,
+	// otherwise the value spills into the scrollbar and clipping loses its background.
+	if width>1 {value=truncateANSI(row.value,width-1)}
 	start=max(0,width-lipgloss.Width(value))
-	label=truncateANSI(row.label,max(0,start-1))
+	if start>1 {label=truncateANSI(row.label,start-1)}
 	return
 }
 
@@ -311,7 +314,7 @@ func (m model) renderOptionsBrowser() string {
 		line:=""
 		if i<len(rows){
 			row:=rows[i]
-			width:=max(1,right-1)
+			width:=max(0,right-1)
 			label,value,start:=optionsRowLayout(row,width)
 			style:=normal
 			if m.optionsRowSelected && i==m.optionsSelected {style=style.Background(lipgloss.Color(m.cfg.Theme.MentionBackgroundColor))}
@@ -390,7 +393,7 @@ func optionsHelp(label string) settingHelp {
 	case "Offset minutes": return settingHelp{"Fine-tune the time offset.","Adjust the same signed offset in one-minute steps. Hours and minutes together determine the displayed adjustment."}
 	case "Monochrome names": return settingHelp{"Display names using the theme accent.","Choose how usernames are colored on your client. Other users continue to see the original colors.\n\nOn: Use your theme's accent color for usernames.\n\nOff: Use each user's own color."}
 	case "Only adapt for /long": return settingHelp{"Grow the composer only for /long.","Restrict adaptive composer height to long-message drafts. This setting requires Adaptive height to be enabled.\n\nOn: Only /long drafts can expand. Ordinary drafts retain the configured input height.\n\nOff: All drafts can expand within the configured maximum height."}
-	case "/long Shift + Enter send": return settingHelp{"Use Enter for paragraphs in /long.","Choose how to write paragraphs and send long messages. This only changes /long drafts. Ctrl+J always inserts a newline, and clicking Send still sends.\n\nOn: Enter inserts a newline. Shift+Enter sends the message.\n\nOff: Enter sends the message. Shift+Enter inserts a newline."}
+	case "/long Shift + Enter send": return settingHelp{"Use Enter for paragraphs in /long.","Choose how to write paragraphs and send long messages. This only changes /long drafts. Ctrl+N always inserts a newline (Ctrl+J also works), and clicking Send still sends.\n\nOn: Enter inserts a newline. Shift+Enter sends the message.\n\nOff: Enter sends the message. Shift+Enter inserts a newline."}
 	case "Highlight mentions": return settingHelp{"Highlight the background of mentions.","Control the background of messages mentioning you. Inline @username colors and notification bells are unaffected.\n\nOn: Use the theme's mention highlight background.\n\nOff: Use the normal chat background."}
 	case "Hide compact timestamps": return settingHelp{"Hide times in compact mode only.","Control timestamp visibility specifically in compact chat layout. The global Show timestamps setting takes precedence.\n\nOn: Hide timestamps while compact mode is active.\n\nOff: Keep timestamps visible in compact mode when Show timestamps is enabled."}
 	case "Mouse support": return settingHelp{"Enable terminal mouse input.","Control terminal mouse reporting. To recover without a mouse, press Ctrl+, to open Settings, Tab to Advanced, then Enter to toggle Mouse support and Ctrl+S to save.\n\nOn: Enable clicks, scrolling, dragging, selection and hover.\n\nOff: Disable mouse input. Keyboard shortcuts remain available."}

@@ -32,7 +32,7 @@ func (m keyboardProbe) Update(msg tea.Msg)(tea.Model,tea.Cmd){
  return m,nil
 }
 func (m keyboardProbe) View() tea.View{
- v:=tea.NewView(fmt.Sprintf("Zealot keyboard test (no chat connection)\nF2: toggle full reporting | Esc/Ctrl+C: quit\nFull reporting: %v | %s\n\nPress Enter, Shift+Enter, Ctrl+Enter, Ctrl+J.\n\n%s\n",m.full,m.report,strings.Join(m.rows,"\n")))
+ v:=tea.NewView(fmt.Sprintf("Zealot keyboard test (no chat connection)\nF2: toggle full reporting | Esc/Ctrl+C: quit\nFull reporting: %v | %s\n\nPress Enter, Shift+Enter, Ctrl+Enter, Ctrl+N, Ctrl+J.\n\n%s\n",m.full,m.report,strings.Join(m.rows,"\n")))
  v.AltScreen=true
  v.KeyboardEnhancements.ReportAllKeysAsEscapeCodes=m.full
  v.KeyboardEnhancements.ReportAssociatedText=m.full
