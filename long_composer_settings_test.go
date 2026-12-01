@@ -78,3 +78,21 @@ func TestLongComposerSettingsPersist(t *testing.T){
  cfg,err:=loadConfig()
  if err!=nil || !cfg.MonochromeNames || !cfg.AdaptOnlyLong || !cfg.LongShiftEnterSend{t.Fatalf("settings persistence: %+v %v",cfg,err)}
 }
+
+func TestComposerEnterUsesPhysicalKeyModifiers(t *testing.T){
+ for _,key:=range []tea.KeyPressMsg{
+  {Code:tea.KeyEnter,Mod:tea.ModShift,Text:"\r"},
+  {Code:tea.KeyEnter,Mod:tea.ModShift,Text:"\n"},
+  {Code:tea.KeyKpEnter,Mod:tea.ModShift},
+ }{
+  if composerKeystroke(key)!="shift+enter"{t.Fatalf("modified enter not recognized: %+v",key)}
+  m:=newModel(defaultConfig(),"default",false,nil)
+  m.width,m.height=80,30
+  m.connected=false
+  m.resizeInput()
+  m.input.SetValue("/long hello")
+  m.input.MoveToEnd()
+  updated,_:=m.Update(key)
+  if !strings.HasSuffix(updated.(model).input.Value(),"\n"){t.Fatal("modified enter did not insert newline")}
+ }
+}

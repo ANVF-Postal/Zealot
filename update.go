@@ -1264,7 +1264,7 @@ func (m model) Update(
 				return m, m.startCursorBlink()
 			}
 		}
-		switch keyMsg.String() {
+		switch composerKeystroke(keyMsg) {
 
 		case "esc", "escape":
 			if m.splashOpen {
@@ -1333,7 +1333,7 @@ func (m model) Update(
 			}
 
 		case "shift+enter", "ctrl+j":
-			if keyMsg.Keystroke()=="shift+enter" && m.longSendUsesShiftEnter(){
+			if composerKeystroke(keyMsg)=="shift+enter" && m.longSendUsesShiftEnter(){
 				m.sendCurrentMessage()
 				if m.fxSalt==0 {m.fxSalt=uint64(time.Now().UnixNano())}
 				return m,m.ensureChatFXTick()
@@ -1634,4 +1634,17 @@ func (m model) sendTyping(typing bool) {
 		packet.WhisperTo = m.typingWhisperTarget
 	}
 	_ = m.client.send(packet)
+}
+
+ // Enter is a physical key, not printable text. Some terminal keyboard
+ // protocols also attach CR/LF text to a modified Enter event.
+func composerKeystroke(key tea.KeyPressMsg) string {
+	if key.Code==tea.KeyEnter || key.Code==tea.KeyKpEnter {
+		// Ignore lock-state bits, but do not turn Ctrl/Alt combinations into sends.
+		if key.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModMeta|tea.ModSuper|tea.ModHyper)==0{
+			if key.Mod&tea.ModShift!=0{return "shift+enter"}
+			return "enter"
+		}
+	}
+	return key.Keystroke()
 }

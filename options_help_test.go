@@ -121,3 +121,17 @@ func TestSettingsWheelUsesConfiguredStep(t *testing.T) {
 	next,_=m.Update(tea.MouseWheelMsg{X:x,Y:4,Button:tea.MouseWheelUp})
 	if next.(model).optionsScroll!=0{t.Fatal("wheel up did not reverse configured step")}
 }
+
+func TestExpandedSettingsHelpSeparatesModes(t *testing.T){
+ m:=newModel(defaultConfig(),"default",false,nil)
+ m.width,m.height=100,30
+ m.optionsHelpTitle="Compact mode"
+ lines:=m.optionsHelpLines()
+ for _,prefix:=range []string{"On:","Off:","Resize:"}{
+  found:=false
+  for i,line:=range lines{
+   if strings.HasPrefix(line,prefix){found=true;if i==0 || lines[i-1]!=""{t.Fatalf("mode %s missing preceding blank row",prefix)}}
+  }
+  if !found{t.Fatalf("mode %s missing from help: %v",prefix,lines)}
+ }
+}

@@ -380,30 +380,30 @@ func optionsHelp(label string) settingHelp {
 	switch label {
 	case "Username": return settingHelp{"Your display name.","Click the value to edit your username in the composer. Enter stages the new name; Save requests the change from the server. Names must be 1–32 characters with no whitespace."}
 	case "Color": return settingHelp{"Your username color.","Click the value to edit your username color. Enter accepts six hexadecimal digits or an ANSI color index (0–255). Save applies the color to your identity."}
-	case "Terminal bell": return settingHelp{"Control notification sounds.","On rings for incoming chat messages. Off silences the bell. Mention rings for direct mentions, received whispers and replies to your messages."}
-	case "Splash on startup": return settingHelp{"Open the splash screen at launch.","When enabled, Zealot opens its splash screen instead of the chat view at startup."}
-	case "Random splash logo": return settingHelp{"Rotate splash artwork.","When enabled, the splash artwork changes as you open the splash screen or click the logo. When disabled, Save records the currently displayed logo and restores it on subsequent launches."}
+	case "Terminal bell": return settingHelp{"Control notification sounds.","Choose which incoming messages trigger your terminal's audible notification.\n\nOn: Ring for incoming chat messages.\n\nOff: Do not ring the bell.\n\nMention: Ring for direct mentions, received whispers and replies to your messages."}
+	case "Splash on startup": return settingHelp{"Open the splash screen at launch.","Choose which screen Zealot opens when you connect.\n\nOn: Open the splash screen.\n\nOff: Open the chat directly."}
+	case "Random splash logo": return settingHelp{"Rotate splash artwork.","Choose whether the splash artwork changes or stays fixed.\n\nOn: Rotate the logo when opening the splash screen or clicking the artwork.\n\nOff: Save the currently displayed logo and restore it on subsequent launches."}
 	case "Lines per scroll": return settingHelp{"Mousewheel rows per notch (1–99).","Sets how many lines a mousewheel event moves in chat and all scrollable menus and readers. One provides fine control; larger values move faster. Keyboard and scrollbar controls are unchanged. Save to apply."}
-	case "Show timestamps": return settingHelp{"Show message times.","Turn off to hide the timestamps in your local chat display. Message times on the server are unchanged."}
-	case "Timestamp format": return settingHelp{"Choose 12 or 24-hour time.","Choose a 24-hour clock or a 12-hour clock with AM and PM."}
+	case "Show timestamps": return settingHelp{"Show message times.","Control the visibility of message times in your local chat display. Server timestamps are unchanged.\n\nOn: Display timestamps, subject to the compact timestamp preference.\n\nOff: Hide timestamps in all chat layouts."}
+	case "Timestamp format": return settingHelp{"Choose 12 or 24-hour time.","Choose how local message times are displayed.\n\n12-hour: Show hours and minutes with AM or PM.\n\n24-hour: Show hours and minutes using the 24-hour clock."}
 	case "Offset hours": return settingHelp{"Adjust displayed time by hours.","Adds a signed manual offset to the client-local timestamp. Zero keeps the operating system's local time."}
 	case "Offset minutes": return settingHelp{"Fine-tune the time offset.","Adjust the same signed offset in one-minute steps. Hours and minutes together determine the displayed adjustment."}
-	case "Monochrome names":return settingHelp{"Display names using the theme accent.","Uses your local theme accent for usernames in chat, the roster, whispers and other colored username displays. Other users still see the original colors."}
-	case "Only adapt for /long":return settingHelp{"Grow the composer only for /long.","Requires Adaptive height. Ordinary drafts keep the configured fixed height; /long drafts may grow up to Maximum height (%)."}
-	case "/long Shift + Enter send":return settingHelp{"Use Enter for paragraphs in /long.","On swaps Enter and Shift+Enter for /long drafts only. Enter inserts a newline; Shift+Enter sends. Off retains the normal shortcuts. Ctrl+J always inserts a newline; the Send button still sends."}
-	case "Highlight mentions": return settingHelp{"Highlight the background of mentions.","Controls the background highlight for messages mentioning you. Inline @username colors and notification bells are unaffected."}
-	case "Hide compact timestamps":return settingHelp{"Hide times in compact mode only.","When enabled, timestamps disappear while compact chat layout is active. Normal layout retains timestamps unless Show timestamps is off."}
-	case "Mouse support":return settingHelp{"Enable terminal mouse input.","Off disables mouse clicks, hover, selection and wheel input in Zealot. Press Ctrl+, to open Settings, Tab to Advanced, then use arrows and Enter to re-enable. Ctrl+S saves."}
-	case "Compact mode": return settingHelp{"Choose when compact chat layout is used.","On always uses compact message headers, short reply badges, compact whispers and poll results. Off prefers the normal layout even in narrow windows; a compact fallback preserves readability when a header cannot fit. Resize automatically switches at 48 columns."}
-	case "Confirm Quit click": return settingHelp{"Require a second Quit click.","When enabled, clicking Quit requires confirmation. Keyboard quit shortcuts retain their normal behavior."}
+	case "Monochrome names": return settingHelp{"Display names using the theme accent.","Choose how usernames are colored on your client. Other users continue to see the original colors.\n\nOn: Use your theme's accent color for usernames.\n\nOff: Use each user's own color."}
+	case "Only adapt for /long": return settingHelp{"Grow the composer only for /long.","Restrict adaptive composer height to long-message drafts. This setting requires Adaptive height to be enabled.\n\nOn: Only /long drafts can expand. Ordinary drafts retain the configured input height.\n\nOff: All drafts can expand within the configured maximum height."}
+	case "/long Shift + Enter send": return settingHelp{"Use Enter for paragraphs in /long.","Choose how to write paragraphs and send long messages. This only changes /long drafts. Ctrl+J always inserts a newline, and clicking Send still sends.\n\nOn: Enter inserts a newline. Shift+Enter sends the message.\n\nOff: Enter sends the message. Shift+Enter inserts a newline."}
+	case "Highlight mentions": return settingHelp{"Highlight the background of mentions.","Control the background of messages mentioning you. Inline @username colors and notification bells are unaffected.\n\nOn: Use the theme's mention highlight background.\n\nOff: Use the normal chat background."}
+	case "Hide compact timestamps": return settingHelp{"Hide times in compact mode only.","Control timestamp visibility specifically in compact chat layout. The global Show timestamps setting takes precedence.\n\nOn: Hide timestamps while compact mode is active.\n\nOff: Keep timestamps visible in compact mode when Show timestamps is enabled."}
+	case "Mouse support": return settingHelp{"Enable terminal mouse input.","Control terminal mouse reporting. To recover without a mouse, press Ctrl+, to open Settings, Tab to Advanced, then Enter to toggle Mouse support and Ctrl+S to save.\n\nOn: Enable clicks, scrolling, dragging, selection and hover.\n\nOff: Disable mouse input. Keyboard shortcuts remain available."}
+	case "Compact mode": return settingHelp{"Choose when compact chat layout is used.","Choose when Zealot uses its space-saving chat layout, including short reply badges, compact whispers and poll results.\n\nOn: Always use compact formatting and remove side borders.\n\nOff: Prefer normal formatting. Extremely narrow windows may still require a compact fallback.\n\nResize: Automatically use compact formatting at 48 columns or below; side borders disappear at 49 columns."}
+	case "Confirm Quit click": return settingHelp{"Require a second Quit click.","Choose whether clicking the footer's Quit button requires confirmation. Keyboard quit shortcuts are unaffected.\n\nOn: Require a second click to quit.\n\nOff: Quit immediately when clicked."}
 	case "Input height": return settingHelp{"Minimum composer rows (1–8).","Sets the minimum number of visible text rows in the message composer, subject to available terminal space."}
-	case "Adaptive height": return settingHelp{"Grow the composer while typing.","When enabled, the composer can expand as a message grows, subject to the maximum height setting and available space."}
+	case "Adaptive height": return settingHelp{"Grow the composer while typing.","Control whether the message composer grows as you type. Growth is limited by the maximum height and available terminal space.\n\nOn: Allow the composer to expand, subject to Only adapt for /long.\n\nOff: Keep the configured input height, shrinking if necessary to preserve chat space."}
 	case "Maximum height (%)": return settingHelp{"Limit adaptive composer height.","Sets the maximum percentage of terminal height available to the adaptive composer. Has no effect when adaptive height is off."}
-	case "Enable ChatFX": return settingHelp{"Enable local visual effects.","Controls whether ChatFX animations are displayed on your client. Other users' settings are unaffected."}
+	case "Enable ChatFX": return settingHelp{"Enable local visual effects.","Control visual effects on your client. Other users' preferences are unaffected.\n\nOn: Display locally allowed ChatFX effects.\n\nOff: Disable local ChatFX animations."}
 	case "Animation FPS": return settingHelp{"Set animation frame rate (1–60).","Adjusts the target rendering frame rate. Lower rates can reduce terminal redraw load; some effects have their own scheduling behavior."}
 	case "Configuration path": return settingHelp{"Location of your TOML file.","Shows the path to the configuration file used by this client. Settings are persisted there when saved."}
 	default:
-		if optionsEffectBit(label)!=0{return settingHelp{"Allow this effect locally.","Checked allows "+label+" to render on this client. Unchecked filters it locally without changing the room's effect or other users' preferences."}}
+		if optionsEffectBit(label)!=0{return settingHelp{"Allow this effect locally.","Choose whether "+label+" is displayed locally. Other users and the room effect are unaffected.\n\nOn: Allow this effect to render.\n\nOff: Filter this effect locally."}}
 		return settingHelp{}
 	}
 }
@@ -440,7 +440,12 @@ func (m model) optionsHelpVisibleRows() int {return max(1,m.messageHeight()-2)}
 
 func (m model) optionsHelpLines() []string {
 	_,right:=m.themeBrowserColumnWidths()
-	return wrapText(optionsHelp(m.optionsHelpTitle).detail,max(1,right-1))
+	var lines []string
+	for _,paragraph:=range strings.Split(optionsHelp(m.optionsHelpTitle).detail,"\n"){
+		if paragraph==""{lines=append(lines,"");continue}
+		lines=append(lines,wrapText(paragraph,max(1,right-1))...)
+	}
+	return lines
 }
 
 func (m model) maxOptionsHelpScroll() int {
