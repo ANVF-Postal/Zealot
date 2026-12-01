@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // sendCurrentMessage is shared by Enter and the clickable footer action.
@@ -324,8 +326,10 @@ func (m model) longComposerDraft() bool {
 	if m.replyTargetID!="" {
 		if p,ok:=m.messageByID[m.replyTargetID];ok && p.Type=="whisper_result"{return false}
 	}
-	fields:=strings.Fields(m.input.Value())
-	return len(fields)>0 && strings.EqualFold(fields[0],"/long")
+	draft:=strings.TrimLeftFunc(m.input.Value(),unicode.IsSpace)
+	if len(draft)<5 || !strings.EqualFold(draft[:5],"/long"){return false}
+	if len(draft)==5{return true}
+	r,_:=utf8.DecodeRuneInString(draft[5:]);return unicode.IsSpace(r)
 }
 
 func (m model) adaptiveComposerActive() bool {
