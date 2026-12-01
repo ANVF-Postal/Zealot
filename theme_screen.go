@@ -144,7 +144,7 @@ func themeBrowserLeftBounds(total int) (int, int) {
 }
 
 func (m model) themeBrowserColumnWidths() (int, int) {
-	columns := max(1, chatInnerWidth(m.width)-1) // reserve the divider cell
+	columns := max(1, m.chatInnerWidth(m.width)-1) // reserve the divider cell
 	left := m.themeLeftWidth
 	if left <= 0 {
 		left = themeBrowserLeftWidth(columns)
@@ -155,7 +155,7 @@ func (m model) themeBrowserColumnWidths() (int, int) {
 }
 
 func (m model) themeBrowserContentStartX() int {
-	if narrowBordersHidden(m.width) {
+	if m.sideBordersHidden(m.width) {
 		return 0
 	}
 	return 1
@@ -173,7 +173,7 @@ func (m model) themeBrowserDividerContains(x, y int) bool {
 }
 
 func (m *model) setThemeBrowserDivider(x int) {
-	columns := max(1, chatInnerWidth(m.width)-1)
+	columns := max(1, m.chatInnerWidth(m.width)-1)
 	minLeft, maxLeft := themeBrowserLeftBounds(columns)
 	m.themeLeftWidth = min(max(x-m.themeBrowserContentStartX(), minLeft), maxLeft)
 	m.clampThemeDetailsScroll()

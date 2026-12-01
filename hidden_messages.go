@@ -117,23 +117,23 @@ func (m model) longReaderCloseX() int {
 	// The reader's [X] sits inside the chat pane, immediately left of
 	// the scrollbar rail, matching the other panels' top-right control.
 	left := 0
-	if !narrowBordersHidden(m.width) {
+	if !m.sideBordersHidden(m.width) {
 		left = 1
 	}
-	return left + max(0, chatContentWidth(m.width)-lipgloss.Width("[X]"))
+	return left + max(0, m.chatContentWidth(m.width)-lipgloss.Width("[X]"))
 }
 
 func (m *model) prepareLongReader() {
-	if m.longReader == nil || m.longReaderWidth == chatContentWidth(m.width) {
+	if m.longReader == nil || m.longReaderWidth == m.chatContentWidth(m.width) {
 		return
 	}
 	// Use the same word-aware wrapping as normal chat messages. Explicit
 	// paragraph breaks remain visible, including blank lines.
-	width := max(1, chatContentWidth(m.width)-1)
+	width := max(1, m.chatContentWidth(m.width)-1)
 	text := strings.ReplaceAll(terminalSafeText(m.longReader.Text), "\t", "    ")
 	lines := wrapText(text, width)
 	m.longReaderLines = lines
-	m.longReaderWidth = chatContentWidth(m.width)
+	m.longReaderWidth = m.chatContentWidth(m.width)
 	m.clampLongReaderScroll()
 }
 
@@ -190,7 +190,7 @@ func (m model) renderLongReaderPanel() string {
 	railStyle := lipgloss.NewStyle().
 		Foreground(lipgloss.Color(m.cfg.Theme.BorderColor)).
 		Background(bg)
-	width := max(1, chatInnerWidth(m.width))
+	width := max(1, m.chatInnerWidth(m.width))
 	contentWidth := max(1, width-1)
 	height := max(1, m.messageHeight())
 	readerName := strings.NewReplacer("\n", " ", "\r", " ", "\t", " ").Replace(terminalSafeText(m.longReader.User.Name))

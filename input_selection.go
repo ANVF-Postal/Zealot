@@ -5,7 +5,7 @@ package main
 func (m model) inputSelectionArea() (left, top, right, bottom int) {
 	left = 1 // composer left padding
 	right = m.width - 1 // composer right padding
-	if !narrowBordersHidden(m.width) {
+	if !m.sideBordersHidden(m.width) {
 		left++
 		right--
 	}

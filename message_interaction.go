@@ -47,7 +47,7 @@ func (m model) messageBodyRangesForLineCount(msg Packet, width, lineCount int) [
 		return ranges
 	}
 
-	contentWidth := chatContentWidth(width)
+	contentWidth := m.chatContentWidth(width)
 	if msg.Type == "whisper_result" {
 		// Use the same contextual header geometry as the renderer; all
 		// coordinates start at the first chat cell, with no special padding.
@@ -328,7 +328,7 @@ func (m model) messageIDAt(x, y int) string {
 		return ""
 	}
 	left := 0
-	if !narrowBordersHidden(m.width) {
+	if !m.sideBordersHidden(m.width) {
 		left = 1
 	}
 	if x < left || x >= m.chatScrollbarX() {
@@ -380,7 +380,7 @@ func (m model) messageUsernameAt(x, y int) string {
 		return ""
 	}
 	left := 0
-	if !narrowBordersHidden(m.width) {
+	if !m.sideBordersHidden(m.width) {
 		left = 1
 	}
 	if x < left || x >= m.chatScrollbarX() {
@@ -402,7 +402,7 @@ func (m model) messageUsernameAt(x, y int) string {
 	}
 	relativeRow := row - messageRows.Start
 	localX := x - left
-	contentWidth := chatContentWidth(m.width)
+	contentWidth := m.chatContentWidth(m.width)
 	timeWidth := lipgloss.Width(m.timestampPrefix(packet.Time))
 	if !m.compactMode(m.width) {
 		badge := m.renderReplyBadgeForWidth(packet, m.width)
@@ -453,7 +453,7 @@ func (m model) messageLinkRangesForLineCount(msg Packet, width, lineCount int) [
 			// guessing at the sender/recipient layout.
 			before, _, _ := m.whisperHeaderParts(msg, width)
 			start := lipgloss.Width(before)
-			limit := max(1, chatContentWidth(width))
+			limit := max(1, m.chatContentWidth(width))
 			row, column := start/limit, start%limit
 			badgeWidth := lipgloss.Width(replyBadgeLabel(m.compactMode(width)))
 			if row < len(regions) && column+badgeWidth <= limit {
@@ -471,7 +471,7 @@ func (m model) messageLinkRangesForLineCount(msg Packet, width, lineCount int) [
 			bodyStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.TextColor)).Background(bg)
 			timestamp := m.styles.time.Render(m.timestampPrefix(msg.Time))
 			widePrefix := timestamp + nameStyle.Render(msg.User.Name) + badge + bodyStyle.Render(": ")
-			if lipgloss.Width(widePrefix) < chatContentWidth(width) {
+			if lipgloss.Width(widePrefix) < m.chatContentWidth(width) {
 				badgeStart = lipgloss.Width(timestamp + nameStyle.Render(msg.User.Name))
 			} else {
 				compact = true
@@ -479,7 +479,7 @@ func (m model) messageLinkRangesForLineCount(msg Packet, width, lineCount int) [
 			}
 		}
 		if compact {
-			contentWidth := chatContentWidth(width)
+			contentWidth := m.chatContentWidth(width)
 			nameWidth := contentWidth - 2 - lipgloss.Width(badge)
 			if nameWidth < 1 { nameWidth = 1 }
 			nameParts := wrapText(msg.User.Name, nameWidth)
@@ -506,7 +506,7 @@ func (m model) messageLinkRangesForLineCount(msg Packet, width, lineCount int) [
 			}
 		}
 		trimmed := trimANSIEndPadding(base[row])
-		column, contentWidth := visibleChatTextWidth(trimmed), chatContentWidth(width)
+		column, contentWidth := visibleChatTextWidth(trimmed), m.chatContentWidth(width)
 		for n, replyID := range replies {
 			markerWidth := lipgloss.Width(fmt.Sprintf("[%d]", n+1))
 			separatorWidth := 1
@@ -531,7 +531,7 @@ func (m model) messageLinkAt(x, y int) string {
 		return ""
 	}
 	left := 0
-	if !narrowBordersHidden(m.width) {
+	if !m.sideBordersHidden(m.width) {
 		left = 1
 	}
 	if x < left || x >= m.chatScrollbarX() {

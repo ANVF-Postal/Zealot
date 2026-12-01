@@ -36,7 +36,7 @@ func (m model) renderPacketLineCountBase(msg Packet, width int) int {
 	if width < 1 {
 		return 1
 	}
-	contentWidth := chatContentWidth(width)
+	contentWidth := m.chatContentWidth(width)
 	switch msg.Type {
 	case "letter":
 		indent := 4
@@ -103,7 +103,7 @@ func (m model) xkeyscoreLineCount(msg Packet, width int) int {
 		headerLines = m.compactMessageLineCount(header, width, badge)
 	} else {
 		prefixWidth := lipgloss.Width(m.timestampPrefix(msg.Time)) + lipgloss.Width(msg.User.Name) + lipgloss.Width(badge) + 1 // colon, no body gap
-		if prefixWidth >= chatContentWidth(width) {
+		if prefixWidth >= m.chatContentWidth(width) {
 			headerLines = m.compactMessageLineCount(header, width, m.renderReplyBadgeForLayout(msg, true))
 		}
 	}
@@ -118,7 +118,7 @@ func (m model) xkeyscoreLineCount(msg Packet, width int) int {
 }
 
 func (m model) compactMessageLineCount(msg Packet, width int, replyBadge string) int {
-	contentWidth := chatContentWidth(width)
+	contentWidth := m.chatContentWidth(width)
 	nameWidth := contentWidth - 2 - lipgloss.Width(replyBadge)
 	if nameWidth < 1 {
 		nameWidth = 1
@@ -328,7 +328,7 @@ func (m model) renderPacketLines(msg Packet, width int) []string {
         fill:=lipgloss.NewStyle().Background(lipgloss.Color(m.cfg.Theme.Background))
         // This must contain real blank cells, not just ANSI styling.
         // The terminal cursor renderer replaces the first one with █.
-        lines=append(lines,renderChatRow(fill,strings.Repeat(" ",chatContentWidth(width)),chatContentWidth(width)))
+        lines=append(lines,renderChatRow(fill,strings.Repeat(" ",m.chatContentWidth(width)),m.chatContentWidth(width)))
     }
     return lines
 }
@@ -342,7 +342,7 @@ func (m model) renderPacketLinesBase(msg Packet, width int) []string {
 	if len(replies) == 0 || len(lines) == 0 {
 		return lines
 	}
-	contentWidth := chatContentWidth(width)
+	contentWidth := m.chatContentWidth(width)
 	rowFill := lipgloss.NewStyle().Width(contentWidth).Background(m.messageBackground(msg))
 	separatorStyle := lipgloss.NewStyle().Background(m.messageBackground(msg))
 	replyMarkerStyle := lipgloss.NewStyle().
@@ -514,7 +514,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 	// The final interior column is reserved for the permanent scrollbar.
 	// When the side borders disappear at narrow widths, those two columns
 	// become available to message content.
-	contentWidth := chatContentWidth(width)
+	contentWidth := m.chatContentWidth(width)
 
 	bg := m.messageBackground(msg)
 	text := lipgloss.Color(m.cfg.Theme.TextColor)

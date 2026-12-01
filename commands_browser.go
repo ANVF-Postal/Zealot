@@ -132,7 +132,7 @@ func (m model) commandsTabsOverflow() bool {
 	for _, label := range handbookTabLabels() {
 		total += commandsTabWidth(label)
 	}
-	return total > chatContentWidth(m.width)
+	return total > m.chatContentWidth(m.width)
 }
 
 func (m model) commandsNavigationAt(x, y int) int {
@@ -140,10 +140,10 @@ func (m model) commandsNavigationAt(x, y int) int {
 		return 0
 	}
 	left := 0
-	if !narrowBordersHidden(m.width) {
+	if !m.sideBordersHidden(m.width) {
 		left = 1
 	}
-	contentWidth := chatContentWidth(m.width)
+	contentWidth := m.chatContentWidth(m.width)
 	overlayWidth := min(lipgloss.Width(commandsTabNavigation), contentWidth)
 	start := left + contentWidth - overlayWidth
 	switch x {
@@ -165,7 +165,7 @@ func (m model) commandsTabsLine() (top, face string, ranges []messageBodyRange) 
 	inactive := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.MutedTextColor)).Background(bg)
 	labels := handbookTabLabels()
 	ranges = make([]messageBodyRange, len(labels))
-	width := chatContentWidth(m.width)
+	width := m.chatContentWidth(m.width)
 	overflow := m.commandsTabsOverflow()
 	overlayWidth := 0
 	if overflow {
@@ -238,7 +238,7 @@ func (m model) commandsTextRows() []string {
 }
 
 func (m model) buildCommandsTextRows() []string {
-	width := max(1, chatContentWidth(m.width)-3)
+	width := max(1, m.chatContentWidth(m.width)-3)
 	bg := lipgloss.Color(m.cfg.Theme.Background)
 	nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.TextColor)).Background(bg).Bold(true)
 	descriptionStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.MutedTextColor)).Background(bg)
@@ -300,7 +300,7 @@ func (m model) commandsTabAt(x, y int) int {
 		return -1
 	}
 	left := 0
-	if !narrowBordersHidden(m.width) { left = 1 }
+	if !m.sideBordersHidden(m.width) { left = 1 }
 	_, _, ranges := m.commandsTabsLine()
 	for index, hit := range ranges {
 		if hit.End > hit.Start && x-left >= hit.Start && x-left < hit.End {
@@ -315,7 +315,7 @@ func (m model) renderCommandsBrowser() string {
 	fill := lipgloss.NewStyle().Background(bg)
 	railStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.BorderColor)).Background(bg)
 	accent := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.AccentColor)).Background(bg)
-	width := chatContentWidth(m.width)
+	width := m.chatContentWidth(m.width)
 	height := max(1, m.messageHeight())
 	tabRim, tabFace, _ := m.commandsTabsLine()
 	content := m.commandsTextRows()

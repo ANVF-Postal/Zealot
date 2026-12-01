@@ -254,11 +254,11 @@ func (m model) splashLogoContains(x, y int) bool {
 	if !m.splashOpen || m.themesOpen || m.commandsOpen {
 		return false
 	}
-	width := chatContentWidth(m.width) // excludes splash scrollbar
+	width := m.chatContentWidth(m.width) // excludes splash scrollbar
 	logo := m.activeSplashLogo()
 	left := splashLogoLeftPadding(logo, width)
 	startX := 1
-	if narrowBordersHidden(m.width) {
+	if m.sideBordersHidden(m.width) {
 		startX = 0
 	}
 	rows := splashLogoLayout(logo, width)
@@ -275,7 +275,7 @@ func (m model) splashLogoContains(x, y int) bool {
 
 func (m model) splashRows() []string {
 	logo := m.activeSplashLogo()
-	width := max(1,chatInnerWidth(m.width)-1)
+	width := max(1,m.chatInnerWidth(m.width)-1)
 	center := func(value string) string {
 		value = truncateANSI(value, width)
 		padding := max(0, (width-lipgloss.Width(value))/2)
@@ -315,8 +315,8 @@ func (m model) splashCommandsButtonContains(x, y int) bool {
 	row := len(m.splashRows())-3
 	screenY := 2+row-m.splashScroll
 	left := 0
-	if !narrowBordersHidden(m.width) { left = 1 }
-	startX := left+max(0,(chatContentWidth(m.width)-lipgloss.Width(button))/2)
+	if !m.sideBordersHidden(m.width) { left = 1 }
+	startX := left+max(0,(m.chatContentWidth(m.width)-lipgloss.Width(button))/2)
 	return m.splashOpen && !m.themesOpen && !m.commandsOpen &&
 		y == screenY && x >= startX && x < startX+lipgloss.Width(button)
 }
@@ -326,8 +326,8 @@ func (m model) splashThemesButtonContains(x, y int) bool {
 	row := len(m.splashRows()) - 2
 	screenY := 2 + row - m.splashScroll // chat pane's top border and first content row
 	left := 0
-	if !narrowBordersHidden(m.width) { left = 1 }
-	startX := left+max(0, (chatContentWidth(m.width)-lipgloss.Width(button))/2)
+	if !m.sideBordersHidden(m.width) { left = 1 }
+	startX := left+max(0, (m.chatContentWidth(m.width)-lipgloss.Width(button))/2)
 	return y == screenY && x >= startX && x < startX+lipgloss.Width(button)
 }
 
@@ -499,7 +499,7 @@ func (m model) userNameAt(x, y int) string {
 		return ""
 	}
 	left := 0
-	if !narrowBordersHidden(m.width) {
+	if !m.sideBordersHidden(m.width) {
 		left = 1
 	}
 	localX := x - left
@@ -714,7 +714,7 @@ func (m *model) resizeInput() {
 	width := m.input.Width()
 	if m.width >= 20 {
 		width = m.width - 6 // Side borders + padding + the two-column first-row prompt.
-		if narrowBordersHidden(m.width) {
+		if m.sideBordersHidden(m.width) {
 			width += 2
 		}
 	}

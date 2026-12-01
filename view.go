@@ -122,7 +122,7 @@ func (m model) View() tea.View {
 		scrollbarStyle := lipgloss.NewStyle().
 			Foreground(lipgloss.Color(m.cfg.Theme.BorderColor)).
 			Background(bg)
-		contentWidth := chatInnerWidth(m.width)
+		contentWidth := m.chatInnerWidth(m.width)
 		textWidth := max(1, contentWidth-1)
 
 		rosterRows := make([]string, 0, m.messageHeight())
@@ -207,7 +207,7 @@ func (m model) View() tea.View {
 	// and appending to a view into that slice could overwrite cached history.
 	visible := append([]string(nil), lines[start:end]...)
 	chatBlank := lipgloss.NewStyle().
-		Width(chatInnerWidth(m.width)).
+		Width(m.chatInnerWidth(m.width)).
 		Background(lipgloss.Color(m.cfg.Theme.Background)).
 		Render("")
 
@@ -244,16 +244,16 @@ func (m model) View() tea.View {
 	}
 	// ChatFX is painted on a copy of the visible chat rows, never the
 	// message cache. Its backdrop has no influence on hit-testing.
-	m.renderChatFXBackground(visible, chatContentWidth(m.width))
+	m.renderChatFXBackground(visible, m.chatContentWidth(m.width))
 	// Weather skies tint the top quarter after particles are laid down,
 	// preserving foreground weather glyphs and existing message content.
-	m.renderStormSkyGradient(visible, chatContentWidth(m.width))
+	m.renderStormSkyGradient(visible, m.chatContentWidth(m.width))
 	m.renderInterrogationRows(visible,start)
 	// Terminal is the sole stackable foreground ChatFX layer. It hides only
 	// unrevealed body glyphs; the complete message already reserves all rows.
 	m.renderTerminalRows(visible,start)
 	for i := range visible {
-		visible[i] = truncateANSI(visible[i], chatContentWidth(m.width)) + scrollbarRows[i]
+		visible[i] = truncateANSI(visible[i], m.chatContentWidth(m.width)) + scrollbarRows[i]
 	}
 	chat := strings.Join(visible, "\n")
 
@@ -264,7 +264,7 @@ func (m model) View() tea.View {
 	typing := m.typingText()
 	typingLine := chatBlank
 	if typing != "" {
-		typingLine = m.styles.accent.Width(chatContentWidth(m.width)).Render("  " + typing)
+		typingLine = m.styles.accent.Width(m.chatContentWidth(m.width)).Render("  " + typing)
 	}
 	// A private notification shares the permanent typing row, but only the
 	// addressed client receives the event. Give it priority if both exist.
@@ -273,7 +273,7 @@ func (m model) View() tea.View {
 			typingLine = lipgloss.NewStyle().
 				Foreground(lipgloss.Color(user.Color)).
 				Background(lipgloss.Color(m.cfg.Theme.Background)).
-				Width(chatContentWidth(m.width)).
+				Width(m.chatContentWidth(m.width)).
 				Render("  " + terminalSafeText(user.Name) + " is whispering to you…")
 			break
 		}
@@ -281,7 +281,7 @@ func (m model) View() tea.View {
 	// The typing indicator is the final row of the same illuminated pane.
 	// Shade it before attaching the unaffected scrollbar column.
 	typingLine = m.renderInterrogationTypingRow(typingLine, chatHeight)
-	typingLine = truncateANSI(typingLine, chatContentWidth(m.width)) + scrollbarRows[chatHeight]
+	typingLine = truncateANSI(typingLine, m.chatContentWidth(m.width)) + scrollbarRows[chatHeight]
 	chat += "\n" + typingLine
 
 	chatBox := m.chatBorderStyle().
@@ -310,7 +310,7 @@ func (m model) renderSplashPanel() string {
 	scrollbarStyle := lipgloss.NewStyle().
 		Foreground(lipgloss.Color(m.cfg.Theme.BorderColor)).
 		Background(bg)
-	contentWidth := chatInnerWidth(m.width)
+	contentWidth := m.chatInnerWidth(m.width)
 	textWidth := max(1, contentWidth-1)
 
 	for len(visible) < visibleHeight {
@@ -831,7 +831,7 @@ func (m model) renderViewWithChat(header, chatBox string, usersOpen, splashOpen 
 	// every row's remaining columns with the configured background so those
 	// rows match the rest of the composer before the user starts typing.
 	inputInnerWidth := m.width - 4 // side borders (2) + composer padding (2)
-	if narrowBordersHidden(m.width) {
+	if m.sideBordersHidden(m.width) {
 		inputInnerWidth += 2
 	}
 	if inputInnerWidth < 1 {
