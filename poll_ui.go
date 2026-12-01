@@ -32,7 +32,7 @@ func (m model) pollLayout(packet Packet, width int) ([]string, []int) {
 	// Compact polls show choices only. Once results are visible, each choice
 	// receives a full-width, consistently aligned bar underneath its label.
 	// Very narrow terminals retain the percentage-only compact presentation.
-	expanded := p.ResultsVisible && width > 48 && w >= 40
+	expanded := p.ResultsVisible && !m.compactMode(width) && w >= 40
 	for i, option := range p.Options {
 		choice := i+1
 		selected := p.Choice == choice

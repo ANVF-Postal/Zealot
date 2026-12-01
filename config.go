@@ -41,6 +41,7 @@ type Config struct {
 	FixedSplashLogo bool
 	ZealotLogo int
 	LinesPerScroll int
+	CompactMode string
 	FXDisabled bool
 	FXFPS int
 	FXBlocked uint16
@@ -169,6 +170,8 @@ func loadConfig() (Config, error) {
 			if v,err:=strconv.ParseBool(value);err==nil{cfg.DisableMentionHighlight=!v}
 		case "confirm_quit":
 			if v,err:=strconv.ParseBool(value);err==nil{cfg.QuitWithoutConfirm=!v}
+		case "compact_mode":
+			switch strings.ToLower(value){case "on","off","resize":cfg.CompactMode=strings.ToLower(value)}
 		case "lines_per_scroll":
 			if v, err := strconv.Atoi(value); err == nil { cfg.LinesPerScroll = min(99,max(1,v)) }
 		case "show_startup_splash":
@@ -247,6 +250,8 @@ Zealot_logo = 0
 
 # Number of rows moved per mousewheel event (1-99).
 lines_per_scroll = 3
+# Compact chat layout: on, off, or resize (automatic at 48 columns).
+compact_mode = "resize"
 chatfx_enabled = true
 chatfx_fps = 15
 chatfx_blocked = ""
@@ -302,6 +307,7 @@ func configFileValues(cfg Config) []configFileEntry {
 		{key:"random_splash_logo",value:strconv.FormatBool(!cfg.FixedSplashLogo)},
 		{key:"Zealot_logo",value:strconv.Itoa(cfg.ZealotLogo)},
 		{key:"lines_per_scroll",value:strconv.Itoa(cfg.scrollLines())},
+		{key:"compact_mode",value:strconv.Quote(cfg.compactModeValue())},
 		{key:"chatfx_enabled",value:strconv.FormatBool(!cfg.FXDisabled)},
 		{key:"chatfx_fps",value:strconv.Itoa(cfg.FXFPS)},
 		{key:"chatfx_blocked",value:strconv.Quote(optionsBlockedEffects(cfg.FXBlocked))},
@@ -580,4 +586,11 @@ func ensureThemeColorsInConfig(path string, contents []byte, theme Theme) error 
 func (cfg Config) scrollLines() int {
 	if cfg.LinesPerScroll == 0 {return 3}
 	return min(99,max(1,cfg.LinesPerScroll))
+}
+
+func (cfg Config) compactModeValue() string {
+	switch cfg.CompactMode {case "on","off":return cfg.CompactMode;default:return "resize"}
+}
+func (m model) compactMode(width int) bool {
+	switch m.cfg.compactModeValue(){case "on":return true;case "off":return false;default:return width<=48}
 }

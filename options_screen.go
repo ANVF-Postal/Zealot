@@ -67,20 +67,27 @@ func (m *model) optionsRows() []optionsRow {
 		rows = []optionsRow{
 			{label:"Username", value:d.Name,action:func(){m.beginOptionsEdit("Username")}},
 			{label:"Color", value:d.UserColor,action:func(){m.beginOptionsEdit("Color")}},
+			{},
 			{label:"Splash on startup",value:optionsToggle(d.ShowStartupSplash),change:func(_ int){d.ShowStartupSplash=!d.ShowStartupSplash}},
 			{label:"Random splash logo",value:optionsToggle(!d.FixedSplashLogo),change:func(_ int){d.FixedSplashLogo=!d.FixedSplashLogo;if d.FixedSplashLogo{d.ZealotLogo=m.splashLogoIndex}}},
+			{},
 			{label:"Lines per scroll",value:fmt.Sprintf("[-] %d [+]",d.scrollLines()),change:func(n int){d.LinesPerScroll=min(99,max(1,d.scrollLines()+n))}},
+			{},
+			{label:"Compact mode",value:optionsCompactLabel(*d),change:func(n int){modes:=[]string{"on","off","resize"};i:=2;for j,v:=range modes{if v==d.compactModeValue(){i=j}};d.CompactMode=modes[(i+n+3)%3]}},
 		}
 	case 1:
 		format:="24-hour";if d.TwelveHourTime{format="12-hour"}
 		sign:="+";offset:=d.TimeOffsetMinutes;if offset<0{sign="-";offset=-offset}
 		rows=[]optionsRow{
 			{label:"Terminal bell",value:optionsBellLabel(*d),change:func(n int){mode:=0;if d.Bell{mode=1};if d.BellMention{mode=2};mode=(mode+n+3)%3;d.Bell=mode!=0;d.BellMention=mode==2}},
+			{},
 			{label:"Show timestamps",value:optionsToggle(!d.HideTimestamps),change:func(_ int){d.HideTimestamps=!d.HideTimestamps}},
 			{label:"Timestamp format",value:"[ "+format+" ]",change:func(_ int){d.TwelveHourTime=!d.TwelveHourTime}},
 			{label:"Offset hours",value:fmt.Sprintf("[-] %s%02d [+]",sign,offset/60),change:func(n int){d.TimeOffsetMinutes=min(1439,max(-1439,d.TimeOffsetMinutes+n*60))}},
 			{label:"Offset minutes",value:fmt.Sprintf("[-] %s%02d [+]",sign,offset%60),change:func(n int){d.TimeOffsetMinutes=min(1439,max(-1439,d.TimeOffsetMinutes+n))}},
+			{},
 			{label:"Highlight mentions",value:optionsToggle(!d.DisableMentionHighlight),change:func(_ int){d.DisableMentionHighlight=!d.DisableMentionHighlight}},
+			{},
 			{label:"Confirm Quit click",value:optionsToggle(!d.QuitWithoutConfirm),change:func(_ int){d.QuitWithoutConfirm=!d.QuitWithoutConfirm}},
 		}
 	case 2:
@@ -113,6 +120,7 @@ func (m *model) optionsActions() []optionsRow {
 		d.FixedSplashLogo=false
 		d.ZealotLogo=defaults.ZealotLogo
 		d.LinesPerScroll=defaults.LinesPerScroll
+		d.CompactMode=defaults.CompactMode
 		d.FXDisabled=false
 		d.FXFPS=chatFXDefaultFPS
 		d.FXBlocked=0
@@ -195,11 +203,19 @@ func (m *model) optionsKey(key string) {
 	case "ctrl+s": m.saveOptions();return
 	case "f1": m.openOptionsHelp(m.optionsSelected);return
 	case "left","right","enter","space":
+		if rows[m.optionsSelected].label==""{return}
 		m.optionsRowSelected=true
 		row:=rows[m.optionsSelected]
 		if row.action!=nil && (key=="enter" || key=="space"){row.action();return}
 		if row.change!=nil {delta:=1;if key=="left"{delta=-1};row.change(delta)}
 	default:return
+	}
+	// Blank grouping rows occupy physical space but are not selectable.
+	if rows[m.optionsSelected].label==""{
+		delta:=1
+		if key=="up" || key=="pgup"{delta=-1}
+		for m.optionsSelected>=0 && m.optionsSelected<len(rows) && rows[m.optionsSelected].label==""{m.optionsSelected+=delta}
+		m.optionsSelected=min(len(rows)-1,max(0,m.optionsSelected))
 	}
 	visible:=m.optionsVisibleRows()
 	if m.optionsSelected>=len(m.optionsRows()) {return}
@@ -232,7 +248,7 @@ func (m *model) optionsClick(x,y int) {
 		return
 	}
 	i:=y-4+m.optionsScroll
-	if i<0 || i>=len(rows){return}
+	if i<0 || i>=len(rows) || rows[i].label==""{return}
 	m.optionsSelected=i
 	m.optionsRowSelected=true
 	m.optionsStatus=""
@@ -362,7 +378,8 @@ func optionsHelp(label string) settingHelp {
 	case "Timestamp format": return settingHelp{"Choose 12 or 24-hour time.","Choose a 24-hour clock or a 12-hour clock with AM and PM."}
 	case "Offset hours": return settingHelp{"Adjust displayed time by hours.","Adds a signed manual offset to the client-local timestamp. Zero keeps the operating system's local time."}
 	case "Offset minutes": return settingHelp{"Fine-tune the time offset.","Adjust the same signed offset in one-minute steps. Hours and minutes together determine the displayed adjustment."}
-	case "Highlight mentions": return settingHelp{"Highlight mentions in chat.","Controls mention text styling and the background highlight for messages mentioning you. This does not change notification bell behavior."}
+	case "Highlight mentions": return settingHelp{"Highlight the background of mentions.","Controls the background highlight for messages mentioning you. Inline @username colors and notification bells are unaffected."}
+	case "Compact mode": return settingHelp{"Choose when compact chat layout is used.","On always uses compact message headers, short reply badges, compact whispers and poll results. Off prefers the normal layout even in narrow windows; a compact fallback preserves readability when a header cannot fit. Resize automatically switches at 48 columns."}
 	case "Confirm Quit click": return settingHelp{"Require a second Quit click.","When enabled, clicking Quit requires confirmation. Keyboard quit shortcuts retain their normal behavior."}
 	case "Input height": return settingHelp{"Minimum composer rows (1–8).","Sets the minimum number of visible text rows in the message composer, subject to available terminal space."}
 	case "Adaptive height": return settingHelp{"Grow the composer while typing.","When enabled, the composer can expand as a message grows, subject to the maximum height setting and available space."}
@@ -378,7 +395,7 @@ func optionsHelp(label string) settingHelp {
 
 func (m *model) openOptionsHelp(index int) {
 	rows:=m.optionsRows()
-	if index<0 || index>=len(rows){return}
+	if index<0 || index>=len(rows) || rows[index].label==""{return}
 	m.optionsSelected=index
 	m.optionsRowSelected=true
 	label:=rows[index].label
@@ -494,4 +511,8 @@ func (m *model) applyOptionsIdentity(old Config){
 	if old.UserColor!=m.cfg.UserColor{
 		if err:=m.client.send(Packet{Type:"color",Room:m.room,User:User{Name:m.user.Name,Color:m.cfg.UserColor}});err!=nil{m.optionsStatus="Saved locally; color change failed: "+err.Error()}else{m.user.Color=m.cfg.UserColor}
 	}
+}
+
+func optionsCompactLabel(c Config) string {
+	switch c.compactModeValue(){case "on":return "[ ON ]";case "off":return "[ OFF ]";default:return "[ RESIZE ]"}
 }

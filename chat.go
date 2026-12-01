@@ -82,13 +82,13 @@ func (m model) renderPacketLineCountBase(msg Packet, width int) int {
 	}
 
 	replyBadge := m.renderReplyBadgeForWidth(msg, width)
-	if width <= 48 {
+	if m.compactMode(width) {
 		return m.compactMessageLineCount(msg, width, replyBadge)
 	}
 
 	prefixWidth := lipgloss.Width(m.timestampPrefix(msg.Time)) + lipgloss.Width(msg.User.Name) + lipgloss.Width(replyBadge) + 2
 	if prefixWidth >= contentWidth {
-		return m.compactMessageLineCount(msg, width, m.renderReplyBadgeForWidth(msg, 48))
+		return m.compactMessageLineCount(msg, width, m.renderReplyBadgeForLayout(msg, true))
 	}
 	return max(1, wrapTextLineCount(msg.Text, contentWidth-prefixWidth))
 }
@@ -99,12 +99,12 @@ func (m model) xkeyscoreLineCount(msg Packet, width int) int {
 	header := msg
 	header.Text = ""
 	headerLines := 1
-	if width <= 48 {
+	if m.compactMode(width) {
 		headerLines = m.compactMessageLineCount(header, width, badge)
 	} else {
 		prefixWidth := lipgloss.Width(m.timestampPrefix(msg.Time)) + lipgloss.Width(msg.User.Name) + lipgloss.Width(badge) + 1 // colon, no body gap
 		if prefixWidth >= chatContentWidth(width) {
-			headerLines = m.compactMessageLineCount(header, width, m.renderReplyBadgeForWidth(msg, 48))
+			headerLines = m.compactMessageLineCount(header, width, m.renderReplyBadgeForLayout(msg, true))
 		}
 	}
 	logoRows := 7
@@ -450,13 +450,21 @@ func (m model) renderReplyBadge(msg Packet) string {
 }
 
 func replyBadgeLabelForWidth(width int) string {
-	if width <= 48 {
+	return replyBadgeLabel(width<=48)
+}
+
+func replyBadgeLabel(compact bool) string {
+	if compact {
 		return "[R]"
 	}
 	return "[Re]"
 }
 
 func (m model) renderReplyBadgeForWidth(msg Packet, width int) string {
+	return m.renderReplyBadgeForLayout(msg,m.compactMode(width))
+}
+
+func (m model) renderReplyBadgeForLayout(msg Packet, compact bool) string {
 	if msg.ReplyTo == "" {
 		return ""
 	}
@@ -468,7 +476,7 @@ func (m model) renderReplyBadgeForWidth(msg Packet, width int) string {
 		Foreground(lipgloss.Color(color)).
 		Background(m.messageBackground(msg)).
 		Bold(true)
-	return style.Render(replyBadgeLabelForWidth(width))
+	return style.Render(replyBadgeLabel(compact))
 }
 
 // whisperHeaderParts keeps the private header and its click geometry in sync.
@@ -479,7 +487,7 @@ func (m model) whisperHeaderParts(msg Packet, width int) (beforeBadge, afterBadg
 		name = msg.WhisperTo
 	}
 	name = terminalSafeText(name)
-	compact = width <= 48
+	compact = m.compactMode(width)
 	if compact {
 		return "[W] " + name, ": ", true
 	}
@@ -717,7 +725,6 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 		return lines
 	}
 
-	if m.cfg.DisableMentionHighlight {msg.Mentions=nil}
 	mentionStyle := m.mentionStyle(bg, hovered)
 	timeStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.MutedTextColor)).Background(bg)
 	timeText := m.timestampText(msg.Time)
@@ -731,7 +738,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 	if msg.XKeyscore > 0 {
 		var lines []string
 		logoIndent := 0
-		if width <= 48 {
+		if m.compactMode(width) {
 			header := msg
 			header.Text = ""
 			lines = renderCompactMessage(rowFill, bodyStyle, normalBodyStyle, nameStyle, mentionStyle, timeStyle, spoilerTagStyle, replyBadge, header, timeText, contentWidth)
@@ -744,7 +751,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 			if lipgloss.Width(prefix) >= contentWidth {
 				header := msg
 				header.Text = ""
-				lines = renderCompactMessage(rowFill, bodyStyle, normalBodyStyle, nameStyle, mentionStyle, timeStyle, spoilerTagStyle, m.renderReplyBadgeForWidth(msg, 48), header, timeText, contentWidth)
+				lines = renderCompactMessage(rowFill, bodyStyle, normalBodyStyle, nameStyle, mentionStyle, timeStyle, spoilerTagStyle, m.renderReplyBadgeForLayout(msg, true), header, timeText, contentWidth)
 			} else {
 				logoIndent = lipgloss.Width(prefix)
 				lines = append(lines, renderChatRow(rowFill, prefix, contentWidth))
@@ -858,7 +865,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 	// In narrow terminals, lead with the username and move the timestamp to
 	// the next row. This preserves room for readable body text instead of
 	// allowing the timestamp + username prefix to consume the entire width.
-	if width <= 48 {
+	if m.compactMode(width) {
 		displayMessage := msg
 		if hovered {
 			displayMessage.Rainbow = false
@@ -879,7 +886,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 		if hovered {
 			displayMessage.Rainbow = false
 		}
-		return renderCompactMessage(rowFill, bodyStyle, normalBodyStyle, nameStyle, mentionStyle, timeStyle, spoilerTagStyle, m.renderReplyBadgeForWidth(msg, 48), displayMessage, timeText, contentWidth)
+		return renderCompactMessage(rowFill, bodyStyle, normalBodyStyle, nameStyle, mentionStyle, timeStyle, spoilerTagStyle, m.renderReplyBadgeForLayout(msg, true), displayMessage, timeText, contentWidth)
 	}
 
 	wrapped := wrapText(msg.Text, contentWidth-prefixWidth)
