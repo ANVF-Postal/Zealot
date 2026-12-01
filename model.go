@@ -35,6 +35,7 @@ type model struct {
 	optionsCategory, optionsSelected, optionsScroll int
 	optionsDraft Config
 	optionsStatus string
+	optionsHelpTitle string
 	splashLogoIndex                  int
 	commandsOpen bool
 	commandsTab int
@@ -267,6 +268,7 @@ func newModel(
 	return model{
 		cfg:          cfg,
 		splashOpen: cfg.ShowStartupSplash,
+		splashLogoIndex: min(max(0,cfg.ZealotLogo),len(splashLogos)-1),
 		fxDisabled: cfg.FXDisabled,
 		fxRenderFPS: cfg.FXFPS,
 		room:         room,

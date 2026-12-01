@@ -62,16 +62,16 @@ func (m *model) optionsRows() []optionsRow {
 	switch m.optionsCategory {
 	case 0:
 		rows = []optionsRow{
-			{label:"Username (use /rename)", value:d.Name},
-			{label:"Color (use /color)", value:d.UserColor},
-			{label:"Terminal bell",value:optionsBellLabel(*d),change:func(n int){mode:=0;if d.Bell{mode=1};if d.BellMention{mode=2};mode=(mode+n+3)%3;d.Bell=mode!=0;d.BellMention=mode==2}},
+			{label:"Username", value:d.Name},
+			{label:"Color", value:d.UserColor},
 			{label:"Splash on startup",value:optionsToggle(d.ShowStartupSplash),change:func(_ int){d.ShowStartupSplash=!d.ShowStartupSplash}},
-			{label:"Random splash logo",value:optionsToggle(!d.FixedSplashLogo),change:func(_ int){d.FixedSplashLogo=!d.FixedSplashLogo}},
+			{label:"Random splash logo",value:optionsToggle(!d.FixedSplashLogo),change:func(_ int){d.FixedSplashLogo=!d.FixedSplashLogo;if d.FixedSplashLogo{d.ZealotLogo=m.splashLogoIndex}}},
 		}
 	case 1:
 		format:="24-hour";if d.TwelveHourTime{format="12-hour"}
 		sign:="+";offset:=d.TimeOffsetMinutes;if offset<0{sign="-";offset=-offset}
 		rows=[]optionsRow{
+			{label:"Terminal bell",value:optionsBellLabel(*d),change:func(n int){mode:=0;if d.Bell{mode=1};if d.BellMention{mode=2};mode=(mode+n+3)%3;d.Bell=mode!=0;d.BellMention=mode==2}},
 			{label:"Show timestamps",value:optionsToggle(!d.HideTimestamps),change:func(_ int){d.HideTimestamps=!d.HideTimestamps}},
 			{label:"Timestamp format",value:"[ "+format+" ]",change:func(_ int){d.TwelveHourTime=!d.TwelveHourTime}},
 			{label:"Offset hours",value:fmt.Sprintf("[-] %s%02d [+]",sign,offset/60),change:func(n int){d.TimeOffsetMinutes=min(1439,max(-1439,d.TimeOffsetMinutes+n*60))}},
@@ -107,6 +107,7 @@ func (m *model) optionsActions() []optionsRow {
 		d.QuitWithoutConfirm=false
 		d.ShowStartupSplash=defaults.ShowStartupSplash
 		d.FixedSplashLogo=false
+		d.ZealotLogo=defaults.ZealotLogo
 		d.FXDisabled=false
 		d.FXFPS=chatFXDefaultFPS
 		d.FXBlocked=0
@@ -121,9 +122,10 @@ func (m *model) saveOptions() {
 	d:=m.optionsDraft
 	var entries []configFileEntry
 	old:=configFileValues(m.cfg)
-	for i,entry:=range configFileValues(d){if entry.value!=old[i].value{entries=append(entries,entry)}}
+	for i,entry:=range configFileValues(d){if entry.value!=old[i].value || (entry.key=="Zealot_logo" && d.FixedSplashLogo && !m.cfg.FixedSplashLogo){entries=append(entries,entry)}}
 	if len(entries)>0 {if err:=saveConfigValues(entries);err!=nil{m.optionsStatus="Save failed: "+err.Error();return}}
 	m.cfg=d
+	if d.FixedSplashLogo{m.splashLogoIndex=d.ZealotLogo}
 	m.fxDisabled=d.FXDisabled
 	m.fxRenderFPS=d.FXFPS
 	m.fxFading=nil
@@ -162,6 +164,7 @@ func (m *model) optionsKey(key string) {
 	case "pgup": m.optionsSelected=max(0,m.optionsSelected-m.optionsVisibleRows())
 	case "pgdown": m.optionsSelected=min(len(rows)-1,m.optionsSelected+m.optionsVisibleRows())
 	case "ctrl+s": m.saveOptions()
+	case "f1": m.openOptionsHelp(m.optionsSelected);return
 	case "left","right","enter","space":
 		row:=rows[m.optionsSelected]
 		if row.action!=nil && (key=="enter" || key=="space"){row.action();return}
@@ -220,6 +223,7 @@ func (m model) renderOptionsBrowser() string {
 	status:=""
 	if m.optionsDraft!=m.cfg {status="Unsaved • Ctrl+S"}
 	if m.optionsStatus!="" {status=m.optionsStatus}
+	if status=="" {if rows:=m.optionsRows();m.optionsSelected>=0 && m.optionsSelected<len(rows){status=optionsHelp(rows[m.optionsSelected].label).short}}
 	r:=[]string{m.styles.accent.Render(optionsCategories[m.optionsCategory]),border.Render(strings.Repeat("─",right))}
 	rows:=m.optionsRows()
 	visible:=m.optionsVisibleRows()
@@ -243,7 +247,7 @@ func (m model) renderOptionsBrowser() string {
 		r=fitThemeRows(r,height-3,right,bg)
 		r=append(r,normal.Render(status),border.Render(strings.Repeat("─",right)))
 		buttons:=""
-		for i,a:=range m.optionsActions(){if i>0 {buttons+=" "};if m.optionsSelected==len(rows)+i{buttons+=selected.Render(a.label)}else{buttons+=m.styles.accent.Render(a.label)}}
+		for i,a:=range m.optionsActions(){if i>0 {buttons+=normal.Render(" ")};if m.optionsSelected==len(rows)+i{buttons+=selected.Render(a.label)}else{buttons+=m.styles.accent.Render(a.label)}}
 		r=append(r,buttons)
 	}
 	r=fitThemeRows(r,height,right,bg)
@@ -287,4 +291,50 @@ func optionsValueStyle(normal lipgloss.Style, accent color.Color, muted string,v
 	case "[ OFF ]","[ ]":return normal.Foreground(lipgloss.Color(muted))
 	default:return normal
 	}
+}
+
+type settingHelp struct {short,detail string}
+
+func optionsHelp(label string) settingHelp {
+	switch label {
+	case "Username": return settingHelp{"Your display name.","Your username identifies you to others in the room. This field is currently read-only in Settings."}
+	case "Color": return settingHelp{"Your username color.","Choose the color used for your username. This field is currently read-only in Settings."}
+	case "Terminal bell": return settingHelp{"Control notification sounds.","On rings for incoming chat messages. Off silences the bell. Mention rings for direct mentions, received whispers and replies to your messages."}
+	case "Splash on startup": return settingHelp{"Open the splash screen at launch.","When enabled, Zealot opens its splash screen instead of the chat view at startup."}
+	case "Random splash logo": return settingHelp{"Rotate splash artwork.","When enabled, the splash artwork changes as you open the splash screen or click the logo. When disabled, Save records the currently displayed logo and restores it on subsequent launches."}
+	case "Show timestamps": return settingHelp{"Show message times.","Turn off to hide the timestamps in your local chat display. Message times on the server are unchanged."}
+	case "Timestamp format": return settingHelp{"Choose 12 or 24-hour time.","Choose a 24-hour clock or a 12-hour clock with AM and PM."}
+	case "Offset hours": return settingHelp{"Adjust displayed time by hours.","Adds a signed manual offset to the client-local timestamp. Zero keeps the operating system's local time."}
+	case "Offset minutes": return settingHelp{"Fine-tune the time offset.","Adjust the same signed offset in one-minute steps. Hours and minutes together determine the displayed adjustment."}
+	case "Highlight mentions": return settingHelp{"Highlight mentions in chat.","Controls mention text styling and the background highlight for messages mentioning you. This does not change notification bell behavior."}
+	case "Confirm Quit click": return settingHelp{"Require a second Quit click.","When enabled, clicking Quit requires confirmation. Keyboard quit shortcuts retain their normal behavior."}
+	case "Input height": return settingHelp{"Minimum composer rows (1–8).","Sets the minimum number of visible text rows in the message composer, subject to available terminal space."}
+	case "Adaptive height": return settingHelp{"Grow the composer while typing.","When enabled, the composer can expand as a message grows, subject to the maximum height setting and available space."}
+	case "Maximum height (%)": return settingHelp{"Limit adaptive composer height.","Sets the maximum percentage of terminal height available to the adaptive composer. Has no effect when adaptive height is off."}
+	case "Enable ChatFX": return settingHelp{"Enable local visual effects.","Controls whether ChatFX animations are displayed on your client. Other users' settings are unaffected."}
+	case "Animation FPS": return settingHelp{"Set animation frame rate (1–60).","Adjusts the target rendering frame rate. Lower rates can reduce terminal redraw load; some effects have their own scheduling behavior."}
+	case "Configuration path": return settingHelp{"Location of your TOML file.","Shows the path to the configuration file used by this client. Settings are persisted there when saved."}
+	default:
+		if optionsEffectBit(label)!=0{return settingHelp{"Allow this effect locally.","Checked allows "+label+" to render on this client. Unchecked filters it locally without changing the room's effect or other users' preferences."}}
+		return settingHelp{}
+	}
+}
+
+func (m *model) openOptionsHelp(index int) {
+	rows:=m.optionsRows()
+	if index<0 || index>=len(rows){return}
+	m.optionsSelected=index
+	label:=rows[index].label
+	help:=optionsHelp(label)
+	if help.detail==""{return}
+	m.optionsHelpTitle=label
+	m.openLongReader(Packet{Type:"message",Long:true,Text:help.detail})
+}
+
+func (m *model) optionsRightClick(x,y int) {
+	left,right:=m.themeBrowserColumnWidths()
+	x-=m.themeBrowserContentStartX()
+	if x<=left || x>=left+right || y<4 || y>=4+m.optionsVisibleRows(){return}
+	m.clampOptionsScroll()
+	m.openOptionsHelp(y-4+m.optionsScroll)
 }

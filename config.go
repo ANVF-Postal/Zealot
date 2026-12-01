@@ -39,6 +39,7 @@ type Config struct {
 	QuitWithoutConfirm bool
 	ShowStartupSplash bool
 	FixedSplashLogo bool
+	ZealotLogo int
 	FXDisabled bool
 	FXFPS int
 	FXBlocked uint16
@@ -168,6 +169,8 @@ func loadConfig() (Config, error) {
 			if v,err:=strconv.ParseBool(value);err==nil{cfg.QuitWithoutConfirm=!v}
 		case "show_startup_splash":
 			if v,err:=strconv.ParseBool(value);err==nil {cfg.ShowStartupSplash=v}
+		case "Zealot_logo", "zealot_logo":
+			if v,err:=strconv.Atoi(value);err==nil{cfg.ZealotLogo=min(max(0,v),len(splashLogos)-1)}
 		case "random_splash_logo":
 			if v,err:=strconv.ParseBool(value);err==nil {cfg.FixedSplashLogo=!v}
 		case "chatfx_enabled":
@@ -236,6 +239,7 @@ highlight_mentions = true
 confirm_quit = true
 show_startup_splash = false
 random_splash_logo = true
+Zealot_logo = 0
 chatfx_enabled = true
 chatfx_fps = 15
 chatfx_blocked = ""
@@ -289,6 +293,7 @@ func configFileValues(cfg Config) []configFileEntry {
 		{key:"confirm_quit",value:strconv.FormatBool(!cfg.QuitWithoutConfirm)},
 		{key:"show_startup_splash",value:strconv.FormatBool(cfg.ShowStartupSplash)},
 		{key:"random_splash_logo",value:strconv.FormatBool(!cfg.FixedSplashLogo)},
+		{key:"Zealot_logo",value:strconv.Itoa(cfg.ZealotLogo)},
 		{key:"chatfx_enabled",value:strconv.FormatBool(!cfg.FXDisabled)},
 		{key:"chatfx_fps",value:strconv.Itoa(cfg.FXFPS)},
 		{key:"chatfx_blocked",value:strconv.Quote(optionsBlockedEffects(cfg.FXBlocked))},
@@ -307,6 +312,7 @@ type configFileEntry struct {
 // configKeyCanonical maps older setting names onto their current Config field.
 func configKeyCanonical(key string) string {
 	switch key {
+	case "zealot_logo": return "Zealot_logo"
 	case "adaptive_input":
 		return "adaptive_height"
 	case "input_max_percent":

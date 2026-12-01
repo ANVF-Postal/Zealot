@@ -104,6 +104,7 @@ func (m *model) openLongReader(packet Packet) {
 // should always return to main chat when that panel is closed.
 func (m *model) closeLongReader() {
 	m.longReader = nil
+	m.optionsHelpTitle = ""
 	m.longReaderLines = nil
 	m.longReaderScroll = 0
 	m.longReaderWidth = -1
@@ -195,6 +196,7 @@ func (m model) renderLongReaderPanel() string {
 	height := max(1, m.messageHeight())
 	readerName := strings.NewReplacer("\n", " ", "\r", " ", "\t", " ").Replace(terminalSafeText(m.longReader.User.Name))
 	header := "  [LONG MESSAGE] [" + m.longReader.Time.Local().Format("15:04") + "] " + readerName + " · Esc: close"
+	if m.optionsHelpTitle!="" {header="  [SETTINGS HELP] "+m.optionsHelpTitle+" · Esc: back"}
 	closeText := "[X]"
 	closeWidth := lipgloss.Width(closeText)
 	headerWidth := max(0, contentWidth-closeWidth)

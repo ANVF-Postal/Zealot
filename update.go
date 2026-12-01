@@ -338,7 +338,11 @@ func (m model) Update(
 		// particular, don't make a header click wait for an old hover timer.
 		m.refreshMessageHover()
 
-		if m.optionsOpen && mouse.Button == tea.MouseLeft {
+		if m.optionsOpen && m.longReader == nil && mouse.Button == tea.MouseRight {
+			m.optionsRightClick(mouse.X,mouse.Y);return m,nil
+		}
+		if m.optionsHelpTitle!="" && mouse.Button==tea.MouseLeft && mouse.Y==0 {m.closeLongReader();return m,nil}
+		if m.optionsOpen && m.longReader == nil && mouse.Button == tea.MouseLeft {
 			if mouse.Y == 0 || (mouse.Y >= 2 && mouse.Y < 2+m.messageHeight()) {
 				m.optionsClick(mouse.X, mouse.Y)
 				return m, nil
@@ -929,7 +933,7 @@ func (m model) Update(
 	// -------------------------------------------------------------------------
 
 	if mouseMsg, ok := msg.(tea.MouseWheelMsg); ok {
-		if m.optionsOpen {
+		if m.optionsOpen && m.longReader == nil {
 			if mouseMsg.Button == tea.MouseWheelUp { m.optionsScroll -= 3 } else if mouseMsg.Button == tea.MouseWheelDown { m.optionsScroll += 3 }
 			m.clampOptionsScroll()
 			return m, nil
@@ -1010,7 +1014,10 @@ func (m model) Update(
 		if keyMsg.Keystroke() == "ctrl+," && !m.optionsOpen && !m.themesOpen && !m.commandsOpen && m.longReader == nil {
 			m.openOptionsBrowser(); return m, nil
 		}
-		if m.optionsOpen && keyMsg.Keystroke() != "ctrl+c" && keyMsg.Keystroke() != "ctrl+q" {
+		if m.optionsHelpTitle!="" {
+			switch keyMsg.Keystroke(){case "esc","escape","pgup","pgdown","ctrl+home","ctrl+end","ctrl+c","ctrl+q":default:return m,nil}
+		}
+		if m.optionsOpen && m.longReader == nil && keyMsg.Keystroke() != "ctrl+c" && keyMsg.Keystroke() != "ctrl+q" {
 			m.optionsKey(keyMsg.Keystroke()); return m, nil
 		}
 		if m.commandsOpen {
@@ -1456,7 +1463,7 @@ func (m *model) applyMouseMotion(x, y int) {
 
 // scrollPage applies the same viewport movement for keyboard and footer clicks.
 func (m *model) scrollPage(up bool) {
-	if m.optionsOpen {
+	if m.optionsOpen && m.longReader == nil {
 		step := m.optionsVisibleRows()
 		if up { m.optionsScroll -= step } else { m.optionsScroll += step }
 		m.clampOptionsScroll(); return
