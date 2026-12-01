@@ -24,7 +24,7 @@ func (m model) splashOptionsButtonContains(x, y int) bool {
 	}
 	button := "[SETTINGS]"
 	left := m.themeBrowserContentStartX()
-	start := left + max(0, (chatContentWidth(m.width)-lipgloss.Width(button))/2)
+	start := left + max(0, (m.chatContentWidth(m.width)-lipgloss.Width(button))/2)
 	return y == 2+len(m.splashRows())-1-m.splashScroll &&
 		y >= 2 && y < 2+m.messageHeight() && x >= start && x < start+lipgloss.Width(button)
 }
@@ -74,6 +74,7 @@ func (m *model) optionsRows() []optionsRow {
 			{label:"Lines per scroll",value:fmt.Sprintf("[-] %d [+]",d.scrollLines()),change:func(n int){d.LinesPerScroll=min(99,max(1,d.scrollLines()+n))}},
 			{},
 			{label:"Compact mode",value:optionsCompactLabel(*d),change:func(n int){modes:=[]string{"on","off","resize"};i:=2;for j,v:=range modes{if v==d.compactModeValue(){i=j}};d.CompactMode=modes[(i+n+3)%3]}},
+			{label:"Hide compact timestamps",value:optionsToggle(d.HideCompactTimestamps),change:func(_ int){d.HideCompactTimestamps=!d.HideCompactTimestamps}},
 		}
 	case 1:
 		format:="24-hour";if d.TwelveHourTime{format="12-hour"}
@@ -100,7 +101,7 @@ func (m *model) optionsRows() []optionsRow {
 		rows = []optionsRow{{label:"Enable ChatFX",value:optionsToggle(!d.FXDisabled),change:func(_ int){d.FXDisabled=!d.FXDisabled}},{label:"Animation FPS",value:fmt.Sprintf("[-] %d [+]",d.FXFPS),change:func(n int){d.FXFPS=min(chatFXMaxFPS,max(1,d.FXFPS+n))}}}
 		for _,name:=range optionsEffects {bit:=optionsEffectBit(name);value:="[x]";if d.FXBlocked&bit!=0{value="[ ]"};rows=append(rows,optionsRow{label:name,value:value,change:func(_ int){d.FXBlocked^=bit}})}
 	case 4:
-		rows = []optionsRow{{label:"Configuration path", value:configPath()}}
+		rows = []optionsRow{{label:"Mouse support",value:optionsToggle(!d.DisableMouse),change:func(_ int){d.DisableMouse=!d.DisableMouse}},{},{label:"Configuration path", value:configPath()}}
 	}
 	return rows
 }
@@ -121,6 +122,8 @@ func (m *model) optionsActions() []optionsRow {
 		d.ZealotLogo=defaults.ZealotLogo
 		d.LinesPerScroll=defaults.LinesPerScroll
 		d.CompactMode=defaults.CompactMode
+		d.HideCompactTimestamps=false
+		d.DisableMouse=false
 		d.FXDisabled=false
 		d.FXFPS=chatFXDefaultFPS
 		d.FXBlocked=0
@@ -379,6 +382,8 @@ func optionsHelp(label string) settingHelp {
 	case "Offset hours": return settingHelp{"Adjust displayed time by hours.","Adds a signed manual offset to the client-local timestamp. Zero keeps the operating system's local time."}
 	case "Offset minutes": return settingHelp{"Fine-tune the time offset.","Adjust the same signed offset in one-minute steps. Hours and minutes together determine the displayed adjustment."}
 	case "Highlight mentions": return settingHelp{"Highlight the background of mentions.","Controls the background highlight for messages mentioning you. Inline @username colors and notification bells are unaffected."}
+	case "Hide compact timestamps":return settingHelp{"Hide times in compact mode only.","When enabled, timestamps disappear while compact chat layout is active. Normal layout retains timestamps unless Show timestamps is off."}
+	case "Mouse support":return settingHelp{"Enable terminal mouse input.","Off disables mouse clicks, hover, selection and wheel input in Zealot. Press Ctrl+, to open Settings, Tab to Advanced, then use arrows and Enter to re-enable. Ctrl+S saves."}
 	case "Compact mode": return settingHelp{"Choose when compact chat layout is used.","On always uses compact message headers, short reply badges, compact whispers and poll results. Off prefers the normal layout even in narrow windows; a compact fallback preserves readability when a header cannot fit. Resize automatically switches at 48 columns."}
 	case "Confirm Quit click": return settingHelp{"Require a second Quit click.","When enabled, clicking Quit requires confirmation. Keyboard quit shortcuts retain their normal behavior."}
 	case "Input height": return settingHelp{"Minimum composer rows (1–8).","Sets the minimum number of visible text rows in the message composer, subject to available terminal space."}

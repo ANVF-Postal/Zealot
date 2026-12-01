@@ -42,6 +42,8 @@ type Config struct {
 	ZealotLogo int
 	LinesPerScroll int
 	CompactMode string
+	HideCompactTimestamps bool
+	DisableMouse bool
 	FXDisabled bool
 	FXFPS int
 	FXBlocked uint16
@@ -170,6 +172,10 @@ func loadConfig() (Config, error) {
 			if v,err:=strconv.ParseBool(value);err==nil{cfg.DisableMentionHighlight=!v}
 		case "confirm_quit":
 			if v,err:=strconv.ParseBool(value);err==nil{cfg.QuitWithoutConfirm=!v}
+		case "compact_hide_timestamps":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.HideCompactTimestamps=v}
+		case "mouse_support":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.DisableMouse=!v}
 		case "compact_mode":
 			switch strings.ToLower(value){case "on","off","resize":cfg.CompactMode=strings.ToLower(value)}
 		case "lines_per_scroll":
@@ -238,22 +244,38 @@ name = "Anonymous"
 
 user_color = "#7CFFCB"
 
+# Notification bell: true, false, or "mention".
 bell = true
+# Show message timestamps in chat.
 show_timestamps = true
+# Use a 12-hour clock instead of a 24-hour clock.
 timestamp_12_hour = false
+# Signed adjustment to local time in minutes (-1439 to 1439).
 timestamp_offset_minutes = 0
+# Highlight the background of messages mentioning you.
 highlight_mentions = true
+# Require confirmation when clicking Quit.
 confirm_quit = true
+# Open the splash screen at startup.
 show_startup_splash = false
+# Rotate the splash logo instead of keeping a fixed one.
 random_splash_logo = true
+# Saved splash logo index (zero-based).
 Zealot_logo = 0
 
 # Number of rows moved per mousewheel event (1-99).
 lines_per_scroll = 3
 # Compact chat layout: on, off, or resize (automatic at 48 columns).
 compact_mode = "resize"
+# Hide timestamps only while compact chat mode is active.
+compact_hide_timestamps = false
+# Enable terminal mouse input. Ctrl+, opens Settings even when disabled.
+mouse_support = true
+# Display ChatFX animations locally.
 chatfx_enabled = true
+# Target ChatFX rendering frames per second.
 chatfx_fps = 15
+# Comma-separated list of locally blocked ChatFX effects.
 chatfx_blocked = ""
 
 # Minimum visible text rows in the composer (1-8).
@@ -308,6 +330,8 @@ func configFileValues(cfg Config) []configFileEntry {
 		{key:"Zealot_logo",value:strconv.Itoa(cfg.ZealotLogo)},
 		{key:"lines_per_scroll",value:strconv.Itoa(cfg.scrollLines())},
 		{key:"compact_mode",value:strconv.Quote(cfg.compactModeValue())},
+		{key:"compact_hide_timestamps",value:strconv.FormatBool(cfg.HideCompactTimestamps)},
+		{key:"mouse_support",value:strconv.FormatBool(!cfg.DisableMouse)},
 		{key:"chatfx_enabled",value:strconv.FormatBool(!cfg.FXDisabled)},
 		{key:"chatfx_fps",value:strconv.Itoa(cfg.FXFPS)},
 		{key:"chatfx_blocked",value:strconv.Quote(optionsBlockedEffects(cfg.FXBlocked))},
@@ -438,6 +462,7 @@ func updateConfigValues(contents string, entries []configFileEntry) string {
 		}
 		output.WriteString("# Settings added by Zealot.\n")
 		for _, entry := range missing {
+			if comment:=configSettingComment(entry.key);comment!=""{output.WriteString(comment+"\n")}
 			output.WriteString(entry.key)
 			output.WriteString(" = ")
 			output.WriteString(entry.value)
@@ -593,4 +618,12 @@ func (cfg Config) compactModeValue() string {
 }
 func (m model) compactMode(width int) bool {
 	switch m.cfg.compactModeValue(){case "on":return true;case "off":return false;default:return width<=48}
+}
+
+func configSettingComment(key string) string {
+	lines:=strings.Split(defaultConfigFile(),"\n")
+	for i,line:=range lines{
+		if strings.HasPrefix(line,key+" = ") && i>0 && strings.HasPrefix(lines[i-1],"# "){return lines[i-1]}
+	}
+	return ""
 }

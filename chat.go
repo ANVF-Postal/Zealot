@@ -54,10 +54,10 @@ func (m model) renderPacketLineCountBase(msg Packet, width int) int {
 		}
 		return count
 	case "system":
-		text := fmt.Sprintf("%s%s%s", m.timestampPrefix(msg.Time), msg.Text, colorChangeTextSuffix(msg))
+		text := fmt.Sprintf("%s%s%s", m.timestampPrefix(msg.Time,width), msg.Text, colorChangeTextSuffix(msg))
 		return max(1, wrapTextLineCount(text, contentWidth-2))
 	case "me":
-		text := fmt.Sprintf("%s* %s %s", m.timestampPrefix(msg.Time), msg.User.Name, msg.Text)
+		text := fmt.Sprintf("%s* %s %s", m.timestampPrefix(msg.Time,width), msg.User.Name, msg.Text)
 		return max(1, wrapTextLineCount(text, contentWidth-2))
 	case "theme_result":
 		return max(1, len(m.renderThemeShareLines(msg, width)))
@@ -86,7 +86,7 @@ func (m model) renderPacketLineCountBase(msg Packet, width int) int {
 		return m.compactMessageLineCount(msg, width, replyBadge)
 	}
 
-	prefixWidth := lipgloss.Width(m.timestampPrefix(msg.Time)) + lipgloss.Width(msg.User.Name) + lipgloss.Width(replyBadge) + 2
+	prefixWidth := lipgloss.Width(m.timestampPrefix(msg.Time,width)) + lipgloss.Width(msg.User.Name) + lipgloss.Width(replyBadge) + 2
 	if prefixWidth >= contentWidth {
 		return m.compactMessageLineCount(msg, width, m.renderReplyBadgeForLayout(msg, true))
 	}
@@ -102,7 +102,7 @@ func (m model) xkeyscoreLineCount(msg Packet, width int) int {
 	if m.compactMode(width) {
 		headerLines = m.compactMessageLineCount(header, width, badge)
 	} else {
-		prefixWidth := lipgloss.Width(m.timestampPrefix(msg.Time)) + lipgloss.Width(msg.User.Name) + lipgloss.Width(badge) + 1 // colon, no body gap
+		prefixWidth := lipgloss.Width(m.timestampPrefix(msg.Time,width)) + lipgloss.Width(msg.User.Name) + lipgloss.Width(badge) + 1 // colon, no body gap
 		if prefixWidth >= m.chatContentWidth(width) {
 			headerLines = m.compactMessageLineCount(header, width, m.renderReplyBadgeForLayout(msg, true))
 		}
@@ -127,11 +127,11 @@ func (m model) compactMessageLineCount(msg Packet, width int, replyBadge string)
 	if len(nameParts) == 0 {
 		nameParts = []string{""}
 	}
-	stampWidth := lipgloss.Width(m.timestampPrefix(msg.Time))
+	stampWidth := lipgloss.Width(m.timestampPrefix(msg.Time,width))
 	if len(nameParts) > 1 {
 		wrappedCount := wrapTextLineCountVariable(msg.Text, 0, contentWidth-stampWidth, contentWidth)
 		if wrappedCount < 2 {
-			if m.cfg.HideTimestamps{return len(nameParts)}
+			if m.timestampsHidden(width){return len(nameParts)}
 			return len(nameParts) + 1
 		}
 		return len(nameParts) + wrappedCount
@@ -141,7 +141,7 @@ func (m model) compactMessageLineCount(msg Packet, width int, replyBadge string)
 	firstWidth := contentWidth - labelWidth
 	wrappedCount := wrapTextLineCountVariable(msg.Text, firstWidth, contentWidth-stampWidth, contentWidth)
 	if wrappedCount < 2 {
-		if m.cfg.HideTimestamps{return 1}
+		if m.timestampsHidden(width){return 1}
 		return 2 // A one-row body is followed by its timestamp row.
 	}
 	return wrappedCount
@@ -356,7 +356,7 @@ func (m model) renderPacketLinesBase(msg Packet, width int) []string {
 	markerRow := len(lines) - 1
 	if markerRow > 0 {
 		plainLast := strings.TrimSpace(stripANSISequences(lines[markerRow]))
-		if !m.cfg.HideTimestamps && plainLast == m.timestamp(msg.Time) {
+		if !m.timestampsHidden(width) && plainLast == m.timestamp(msg.Time,width) {
 			markerRow--
 		}
 	}
@@ -491,7 +491,7 @@ func (m model) whisperHeaderParts(msg Packet, width int) (beforeBadge, afterBadg
 	if compact {
 		return "[W] " + name, ": ", true
 	}
-	stamp := m.timestampPrefix(msg.Time)
+	stamp := m.timestampPrefix(msg.Time,width)
 	if strings.EqualFold(msg.User.Name, m.user.Name) {
 		return stamp + "Whispered to " + name, ": ", false
 	}
@@ -569,7 +569,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 		if compact {
 			styled = accent.Render("[W] ") + nameStyle.Render(name)
 		} else {
-			styled = timeStyle.Render(m.timestampPrefix(msg.Time))
+			styled = timeStyle.Render(m.timestampPrefix(msg.Time,width))
 			if outgoing {
 				styled += accent.Render("Whispered to ") + nameStyle.Render(name)
 			} else {
@@ -582,9 +582,9 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 		for _, line := range wrapANSIHardLine(styled, max(1, contentWidth)) {
 			result = append(result, renderChatRow(rowFill, line, contentWidth))
 		}
-		if compact && !m.cfg.HideTimestamps {
+		if compact && !m.timestampsHidden(width) {
 			result = append(result, renderChatRow(rowFill,
-				timeStyle.Render(m.timestamp(msg.Time)), contentWidth))
+				timeStyle.Render(m.timestamp(msg.Time,width)), contentWidth))
 		}
 		return result
 	}
@@ -598,7 +598,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 			Foreground(lipgloss.Color(m.cfg.Theme.AccentColor)).
 			Background(bg).
 			Bold(true)
-		styled := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.MutedTextColor)).Background(bg).Render(m.timestampPrefix(msg.Time)) +
+		styled := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.MutedTextColor)).Background(bg).Render(m.timestampPrefix(msg.Time,width)) +
 			fortuneAccent.Render(prefix) + normalBodyStyle.Render(terminalSafeText(msg.Text))
 		var result []string
 		for _, line := range wrapANSIHardLine(styled, max(1, contentWidth)) {
@@ -627,7 +627,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 			}
 		}
 		userStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(msg.User.Color)).Background(bg)
-		styled := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.MutedTextColor)).Background(bg).Render(m.timestampPrefix(msg.Time)) +
+		styled := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.MutedTextColor)).Background(bg).Render(m.timestampPrefix(msg.Time,width)) +
 			m.styles.accent.Render(label) + normalBodyStyle.Render(" ")
 		if msg.Type == "roll_result" {
 			// Highlight both the username and dice notation in the roller's
@@ -677,7 +677,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 	if msg.Type == "system" {
 		systemText := fmt.Sprintf(
 			"%s%s%s",
-			m.timestampPrefix(msg.Time),
+			m.timestampPrefix(msg.Time,width),
 			msg.Text,
 			colorChangeTextSuffix(msg),
 		)
@@ -716,7 +716,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 	}
 
 	if msg.Type == "me" {
-		line := fmt.Sprintf("%s* %s %s", m.timestampPrefix(msg.Time), msg.User.Name, msg.Text)
+		line := fmt.Sprintf("%s* %s %s", m.timestampPrefix(msg.Time,width), msg.User.Name, msg.Text)
 		wrapped := wrapText(line, contentWidth-2)
 		lines := make([]string, 0, len(wrapped))
 		for _, part := range wrapped {
@@ -727,7 +727,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 
 	mentionStyle := m.mentionStyle(bg, hovered)
 	timeStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.MutedTextColor)).Background(bg)
-	timeText := m.timestampText(msg.Time)
+	timeText := m.timestampText(msg.Time,width)
 	nameStyle := lipgloss.NewStyle().
 		Foreground(lipgloss.Color(msg.User.Color)).
 		Background(bg).
@@ -743,7 +743,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 			header.Text = ""
 			lines = renderCompactMessage(rowFill, bodyStyle, normalBodyStyle, nameStyle, mentionStyle, timeStyle, spoilerTagStyle, replyBadge, header, timeText, contentWidth)
 		} else {
-			prefix := timeStyle.Render(m.timestampPrefix(msg.Time)) + nameStyle.Render(msg.User.Name)
+			prefix := timeStyle.Render(m.timestampPrefix(msg.Time,width)) + nameStyle.Render(msg.User.Name)
 			if replyBadge != "" {
 				prefix += replyBadge
 			}
@@ -873,7 +873,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 		return renderCompactMessage(rowFill, bodyStyle, normalBodyStyle, nameStyle, mentionStyle, timeStyle, spoilerTagStyle, replyBadge, displayMessage, timeText, contentWidth)
 	}
 
-	timestamp := timeStyle.Render(m.timestampPrefix(msg.Time))
+	timestamp := timeStyle.Render(m.timestampPrefix(msg.Time,width))
 	name := nameStyle.Render(msg.User.Name)
 	prefix := timestamp + name
 	if replyBadge != "" {

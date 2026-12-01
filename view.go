@@ -90,7 +90,9 @@ func appView(content string, hoverEnabled bool) tea.View {
 
 func (m model) View() tea.View {
 	if m.width == 0 || m.height == 0 {
-		return appView("Starting Zealot…", false)
+		v:=appView("Starting Zealot…", false)
+		if m.cfg.DisableMouse{v.MouseMode=tea.MouseModeNone}
+		return v
 	}
 
 	// -------------------------------------------------------------------------
@@ -886,5 +888,7 @@ func (m model) renderViewWithChat(header, chatBox string, usersOpen, splashOpen 
 	// through another Width/Height Style.Render would make Lipgloss measure
 	// and wrap the entire ANSI-rich view again on every redraw.
 	content := lipgloss.JoinVertical(lipgloss.Left, parts...)
-	return appView(content, !usersOpen && !splashOpen && len(m.messages) > 0)
+	v:=appView(content, !usersOpen && !splashOpen && len(m.messages) > 0)
+	if m.cfg.DisableMouse{v.MouseMode=tea.MouseModeNone}
+	return v
 }

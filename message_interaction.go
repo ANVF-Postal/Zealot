@@ -57,7 +57,7 @@ func (m model) messageBodyRangesForLineCount(msg Packet, width, lineCount int) [
 		bodyWidth := lipgloss.Width(terminalSafeText(msg.Text))
 		limit := max(1, contentWidth)
 		for row := range ranges {
-			if compact && !m.cfg.HideTimestamps && row == len(ranges)-1 {
+			if compact && !m.timestampsHidden(width) && row == len(ranges)-1 {
 				break // muted timestamp occupies a separate final row
 			}
 			start := max(0, headerWidth-row*limit)
@@ -78,8 +78,8 @@ func (m model) messageBodyRangesForLineCount(msg Packet, width, lineCount int) [
 		Foreground(lipgloss.Color(msg.User.Color)).
 		Background(bg).
 		Bold(true)
-	timeText := m.timestampText(msg.Time)
-	timestamp := m.styles.time.Render(m.timestampPrefix(msg.Time))
+	timeText := m.timestampText(msg.Time,width)
+	timestamp := m.styles.time.Render(m.timestampPrefix(msg.Time,width))
 	replyBadge := m.renderReplyBadgeForWidth(msg, width)
 	badgeWidth := lipgloss.Width(replyBadge)
 	prefix := timestamp + nameStyle.Render(msg.User.Name)
@@ -403,7 +403,7 @@ func (m model) messageUsernameAt(x, y int) string {
 	relativeRow := row - messageRows.Start
 	localX := x - left
 	contentWidth := m.chatContentWidth(m.width)
-	timeWidth := lipgloss.Width(m.timestampPrefix(packet.Time))
+	timeWidth := lipgloss.Width(m.timestampPrefix(packet.Time,m.width))
 	if !m.compactMode(m.width) {
 		badge := m.renderReplyBadgeForWidth(packet, m.width)
 		prefixExtra := 2 // colon and body gap for ordinary messages
@@ -469,7 +469,7 @@ func (m model) messageLinkRangesForLineCount(msg Packet, width, lineCount int) [
 			bg := m.messageBackground(msg)
 			nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(msg.User.Color)).Background(bg).Bold(true)
 			bodyStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.TextColor)).Background(bg)
-			timestamp := m.styles.time.Render(m.timestampPrefix(msg.Time))
+			timestamp := m.styles.time.Render(m.timestampPrefix(msg.Time,width))
 			widePrefix := timestamp + nameStyle.Render(msg.User.Name) + badge + bodyStyle.Render(": ")
 			if lipgloss.Width(widePrefix) < m.chatContentWidth(width) {
 				badgeStart = lipgloss.Width(timestamp + nameStyle.Render(msg.User.Name))
@@ -501,7 +501,7 @@ func (m model) messageLinkRangesForLineCount(msg Packet, width, lineCount int) [
 		// appended to the body row in that case, matching renderPacketLines.
 		if row > 0 {
 			plainLast := strings.TrimSpace(stripANSISequences(base[row]))
-			if !m.cfg.HideTimestamps && plainLast == m.timestamp(msg.Time) {
+			if !m.timestampsHidden(width) && plainLast == m.timestamp(msg.Time,width) {
 				row--
 			}
 		}

@@ -2,9 +2,6 @@ package main
 
 import (
 	"sync"
-	"fmt"
-	"io"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 )
@@ -78,31 +75,14 @@ func (s *mouseMotionState) takeAndRelease() (x, y int, known bool) {
 
 type mouseMotionFilter struct {
 	state *mouseMotionState
-	wheelLog io.Writer
 }
 
 // filter bounds pointer-driven work to one update per frame, including active
 // scrollbar drags and text selection. Clicks, releases, key events and all
 // non-motion messages are always passed through immediately.
 func (f mouseMotionFilter) filter(current tea.Model, msg tea.Msg) tea.Msg {
-	if wheel, ok := msg.(tea.MouseWheelMsg); ok && f.wheelLog != nil {
-		if m, ok := current.(model); ok {
-			panel := "chat"
-			offset := m.scroll
-			switch {
-			case m.optionsOpen && m.longReader == nil:
-				panel, offset = "settings", m.optionsScroll
-				if m.optionsHelpTitle != "" {panel, offset = "settings-help", m.optionsHelpScroll}
-			case m.commandsOpen: panel, offset = "commands", m.commandsScroll
-			case m.longReader != nil: panel, offset = "reader", m.longReaderScroll
-			case m.themesOpen:
-				panel, offset = "themes-list", m.themeSelected
-				if wheel.X > m.themeBrowserDividerX() {panel, offset = "themes-details", m.themeDetailsScroll}
-			case m.splashOpen: panel, offset = "splash", m.splashScroll
-			case m.usersOpen: panel, offset = "users", m.usersScroll
-			}
-			fmt.Fprintf(f.wheelLog, "%s button=%v x=%d y=%d panel=%s step=%d before=%d\n", time.Now().Format("15:04:05.000000"), wheel.Button, wheel.X, wheel.Y, panel, m.cfg.scrollLines(), offset)
-		}
+	if m,ok:=current.(model);ok && m.cfg.DisableMouse{
+		switch msg.(type){case tea.MouseClickMsg,tea.MouseReleaseMsg,tea.MouseMotionMsg,tea.MouseWheelMsg:return nil}
 	}
 	motion, ok := msg.(tea.MouseMotionMsg)
 	if !ok || f.state == nil {

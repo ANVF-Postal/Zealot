@@ -329,6 +329,7 @@ func (m model) Update(
 
 	switch mouse := msg.(type) {
 	case tea.MouseClickMsg:
+		if m.cfg.DisableMouse{return m,nil}
 		m.lastMouseX = mouse.X
 		m.lastMouseY = mouse.Y
 		m.mousePositionKnown = true
@@ -799,6 +800,7 @@ func (m model) Update(
 		return m, nil
 
 	case tea.MouseMotionMsg:
+		if m.cfg.DisableMouse{return m,nil}
 		if m.mouseMotion == nil {
 			// The production filter owns the shared pointer state. This fallback
 			// keeps direct model tests safe when they bypass program filtering.
@@ -812,6 +814,7 @@ func (m model) Update(
 		})
 
 	case tea.MouseReleaseMsg:
+		if m.cfg.DisableMouse{return m,nil}
 		// Apply the newest coalesced pointer position before ending a drag or
 		// text selection, so the final release coordinate is not lost.
 		if m.mouseMotion != nil {
@@ -934,6 +937,7 @@ func (m model) Update(
 	// -------------------------------------------------------------------------
 
 	if mouseMsg, ok := msg.(tea.MouseWheelMsg); ok {
+		if m.cfg.DisableMouse{return m,nil}
 		step := m.cfg.scrollLines()
 		if m.optionsOpen && m.longReader == nil {
 			if m.optionsEditField!=""{return m,nil}
