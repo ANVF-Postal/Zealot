@@ -9,6 +9,7 @@ import (
 
 func TestThemeWheelMovesOneEntryAndScrollsOnlyHoveredPane(t *testing.T) {
 	m := newThemeEditorTestModel(t)
+	m.cfg.LinesPerScroll = 1
 	m.height = 16
 	m.clampThemeSelection()
 	if !m.themeListOverflow() {
@@ -40,6 +41,36 @@ func TestThemeWheelMovesOneEntryAndScrollsOnlyHoveredPane(t *testing.T) {
 	m = updated.(model)
 	if m.themeDetailsScroll != 0 || m.themeSelected != 1 {
 		t.Fatal("scrolling details upward changed the selected theme")
+	}
+}
+
+func TestThemeWheelUsesConfiguredScrollDistance(t *testing.T) {
+	m := newThemeEditorTestModel(t)
+	m.cfg.LinesPerScroll = 3
+	m.height = 16
+	m.themeSelected = 0
+	m.themeScroll = 0
+	m.themeDetailsScroll = 0
+	m.clampThemeSelection()
+
+	listX := m.themeBrowserContentStartX()+1
+	updated, _ := m.Update(tea.MouseWheelMsg{X:listX,Y:5,Button:tea.MouseWheelDown})
+	m = updated.(model)
+	if m.themeSelected != min(3,len(m.themeEntries)-1) || m.themeDetailsScroll != 0 {
+		t.Fatalf("configured list wheel step: selected=%d detailsScroll=%d",m.themeSelected,m.themeDetailsScroll)
+	}
+	selected := m.themeSelected
+	rightX := m.themeBrowserDividerX()+1
+	want := min(3,m.maxThemeDetailsScroll())
+	updated, _ = m.Update(tea.MouseWheelMsg{X:rightX,Y:6,Button:tea.MouseWheelDown})
+	m = updated.(model)
+	if m.themeSelected != selected || m.themeDetailsScroll != want {
+		t.Fatalf("configured detail wheel step: selected=%d detailsScroll=%d want=%d",m.themeSelected,m.themeDetailsScroll,want)
+	}
+	updated, _ = m.Update(tea.MouseWheelMsg{X:rightX,Y:6,Button:tea.MouseWheelUp})
+	m = updated.(model)
+	if m.themeSelected != selected || m.themeDetailsScroll != 0 {
+		t.Fatal("reverse detail wheel changed selection or failed to return to top")
 	}
 }
 
