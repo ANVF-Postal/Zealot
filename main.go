@@ -25,6 +25,8 @@ func printZealotError(cfg Config, err error) {
 // -----------------------------------------------------------------------------
 
 func main() {
+	wheelLog := flag.String("debug-wheel", "", "write decoded mousewheel events to a diagnostic file")
+
 	cpuProfile := flag.String(
 		"cpuprofile",
 		"",
@@ -138,7 +140,14 @@ func main() {
 		client,
 	)
 
+	var wheelFile *os.File
+	if *wheelLog != "" {
+		wheelFile, err = os.OpenFile(*wheelLog, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
+		if err != nil {fmt.Fprintln(os.Stderr, "could not open wheel log:", err);os.Exit(1)}
+		defer wheelFile.Close()
+	}
 	motionFilter := mouseMotionFilter{state: m.mouseMotion}
+	if wheelFile != nil {motionFilter.wheelLog = wheelFile}
 	program := tea.NewProgram(m, tea.WithFilter(motionFilter.filter))
 
 	var profileFile *os.File
