@@ -68,6 +68,7 @@ func (m *model) optionsRows() []optionsRow {
 			{label:"Color", value:d.UserColor},
 			{label:"Splash on startup",value:optionsToggle(d.ShowStartupSplash),change:func(_ int){d.ShowStartupSplash=!d.ShowStartupSplash}},
 			{label:"Random splash logo",value:optionsToggle(!d.FixedSplashLogo),change:func(_ int){d.FixedSplashLogo=!d.FixedSplashLogo;if d.FixedSplashLogo{d.ZealotLogo=m.splashLogoIndex}}},
+			{label:"Lines per scroll",value:fmt.Sprintf("[-] %d [+]",d.scrollLines()),change:func(n int){d.LinesPerScroll=min(99,max(1,d.scrollLines()+n))}},
 		}
 	case 1:
 		format:="24-hour";if d.TwelveHourTime{format="12-hour"}
@@ -110,6 +111,7 @@ func (m *model) optionsActions() []optionsRow {
 		d.ShowStartupSplash=defaults.ShowStartupSplash
 		d.FixedSplashLogo=false
 		d.ZealotLogo=defaults.ZealotLogo
+		d.LinesPerScroll=defaults.LinesPerScroll
 		d.FXDisabled=false
 		d.FXFPS=chatFXDefaultFPS
 		d.FXBlocked=0
@@ -348,6 +350,7 @@ func optionsHelp(label string) settingHelp {
 	case "Terminal bell": return settingHelp{"Control notification sounds.","On rings for incoming chat messages. Off silences the bell. Mention rings for direct mentions, received whispers and replies to your messages."}
 	case "Splash on startup": return settingHelp{"Open the splash screen at launch.","When enabled, Zealot opens its splash screen instead of the chat view at startup."}
 	case "Random splash logo": return settingHelp{"Rotate splash artwork.","When enabled, the splash artwork changes as you open the splash screen or click the logo. When disabled, Save records the currently displayed logo and restores it on subsequent launches."}
+	case "Lines per scroll": return settingHelp{"Mousewheel rows per notch (1–99).","Sets how many lines a mousewheel event moves in chat and all scrollable menus and readers. One provides fine control; larger values move faster. Keyboard and scrollbar controls are unchanged. Save to apply."}
 	case "Show timestamps": return settingHelp{"Show message times.","Turn off to hide the timestamps in your local chat display. Message times on the server are unchanged."}
 	case "Timestamp format": return settingHelp{"Choose 12 or 24-hour time.","Choose a 24-hour clock or a 12-hour clock with AM and PM."}
 	case "Offset hours": return settingHelp{"Adjust displayed time by hours.","Adds a signed manual offset to the client-local timestamp. Zero keeps the operating system's local time."}

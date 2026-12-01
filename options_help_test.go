@@ -65,7 +65,9 @@ func TestSettingsScrollSingleRow(t *testing.T) {
 }
 
 func TestSettingsWheelMovesRenderedContentExactlyOneRow(t *testing.T) {
-	m:=newModel(defaultConfig(),"default",false,nil)
+	cfg:=defaultConfig()
+	cfg.LinesPerScroll=1
+	m:=newModel(cfg,"default",false,nil)
 	m.width,m.height=80,16
 	m.openOptionsBrowser()
 	m.selectOptionsCategory(3)
@@ -88,4 +90,34 @@ func TestSettingsWheelMovesRenderedContentExactlyOneRow(t *testing.T) {
 		m=next.(model)
 		if m.optionsScroll!=offset-1{t.Fatalf("up wheel offset %d, want %d",m.optionsScroll,offset-1)}
 	}
+}
+
+func TestLinesPerScrollPersistsAndClamps(t *testing.T) {
+	t.Setenv("XDG_CONFIG_HOME",t.TempDir())
+	m:=newModel(defaultConfig(),"default",false,nil)
+	m.width,m.height=80,30
+	m.openOptionsBrowser()
+	for _,row:=range m.optionsRows(){if row.label=="Lines per scroll"{row.change(96);row.change(1)}}
+	if m.optionsDraft.LinesPerScroll!=99 || m.cfg.scrollLines()!=3 {t.Fatal("scroll setting was not staged or clamped")}
+	m.saveOptions()
+	cfg,err:=loadConfig()
+	if err!=nil || cfg.scrollLines()!=99{t.Fatalf("scroll preference not persisted: %v",err)}
+	for _,row:=range m.optionsRows(){if row.label=="Lines per scroll"{row.change(-100)}}
+	if m.optionsDraft.LinesPerScroll!=1{t.Fatal("scroll preference below minimum")}
+}
+
+func TestSettingsWheelUsesConfiguredStep(t *testing.T) {
+	cfg:=defaultConfig()
+	cfg.LinesPerScroll=4
+	m:=newModel(cfg,"default",false,nil)
+	m.width,m.height=80,15
+	m.openOptionsBrowser()
+	m.selectOptionsCategory(3)
+	left,_:=m.themeBrowserColumnWidths()
+	x:=m.themeBrowserContentStartX()+left+2
+	next,_:=m.Update(tea.MouseWheelMsg{X:x,Y:4,Button:tea.MouseWheelDown})
+	m=next.(model)
+	if m.optionsScroll!=min(4,m.maxOptionsScroll()){t.Fatalf("configured step: got %d",m.optionsScroll)}
+	next,_=m.Update(tea.MouseWheelMsg{X:x,Y:4,Button:tea.MouseWheelUp})
+	if next.(model).optionsScroll!=0{t.Fatal("wheel up did not reverse configured step")}
 }

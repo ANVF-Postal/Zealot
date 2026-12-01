@@ -933,23 +933,24 @@ func (m model) Update(
 	// -------------------------------------------------------------------------
 
 	if mouseMsg, ok := msg.(tea.MouseWheelMsg); ok {
+		step := m.cfg.scrollLines()
 		if m.optionsOpen && m.longReader == nil {
 			if !m.optionsWheelContains(mouseMsg.X,mouseMsg.Y){return m,nil}
-			if mouseMsg.Button == tea.MouseWheelUp { m.scrollOptions(-1) } else if mouseMsg.Button == tea.MouseWheelDown { m.scrollOptions(1) }
+			if mouseMsg.Button == tea.MouseWheelUp { m.scrollOptions(-step) } else if mouseMsg.Button == tea.MouseWheelDown { m.scrollOptions(step) }
 			return m, nil
 		}
 		if m.commandsOpen {
 			switch mouseMsg.Button {
-			case tea.MouseWheelUp: m.commandsScroll-=3
-			case tea.MouseWheelDown: m.commandsScroll+=3
+			case tea.MouseWheelUp: m.commandsScroll-=step
+			case tea.MouseWheelDown: m.commandsScroll+=step
 			}
 			m.clampCommandsScroll()
 			return m,nil
 		}
 		if m.longReader != nil {
 			switch mouseMsg.Button {
-			case tea.MouseWheelUp: m.longReaderScroll -= 3
-			case tea.MouseWheelDown: m.longReaderScroll += 3
+			case tea.MouseWheelUp: m.longReaderScroll -= step
+			case tea.MouseWheelDown: m.longReaderScroll += step
 			}
 			m.clampLongReaderScroll()
 			return m, nil
@@ -958,9 +959,9 @@ func (m model) Update(
 			delta := 0
 			switch mouseMsg.Button {
 			case tea.MouseWheelUp:
-				delta = -1
+				delta = -step
 			case tea.MouseWheelDown:
-				delta = 1
+				delta = step
 			}
 			if mouseMsg.X > m.themeBrowserDividerX() {
 				m.scrollThemeDetails(delta)
@@ -972,9 +973,9 @@ func (m model) Update(
 		if m.splashOpen {
 			switch mouseMsg.Button {
 			case tea.MouseWheelUp:
-				m.splashScroll -= 3
+				m.splashScroll -= step
 			case tea.MouseWheelDown:
-				m.splashScroll += 3
+				m.splashScroll += step
 			}
 			m.clampSplashScroll()
 			return m, nil
@@ -982,20 +983,20 @@ func (m model) Update(
 		if m.usersOpen {
 			switch mouseMsg.Button {
 			case tea.MouseWheelUp:
-				m.usersScroll -= 3
+				m.usersScroll -= step
 			case tea.MouseWheelDown:
-				m.usersScroll += 3
+				m.usersScroll += step
 			}
 			m.clampUsersScroll()
 			return m, nil
 		}
 		switch mouseMsg.Button {
 		case tea.MouseWheelUp:
-			m.scroll += 3
+			m.scroll += step
 			m.clampScroll()
 			return m, nil
 		case tea.MouseWheelDown:
-			m.scroll -= 3
+			m.scroll -= step
 			m.clampScroll()
 			return m, nil
 		}

@@ -40,6 +40,7 @@ type Config struct {
 	ShowStartupSplash bool
 	FixedSplashLogo bool
 	ZealotLogo int
+	LinesPerScroll int
 	FXDisabled bool
 	FXFPS int
 	FXBlocked uint16
@@ -67,6 +68,7 @@ func defaultConfig() Config {
 		Name:             "Anonymous",
 		Bell:             true,
 		FXFPS: chatFXDefaultFPS,
+		LinesPerScroll: 3,
 		InputHeight:      1,
 		AdaptiveHeight:   false,
 		HeightMaxPercent: 30,
@@ -167,6 +169,8 @@ func loadConfig() (Config, error) {
 			if v,err:=strconv.ParseBool(value);err==nil{cfg.DisableMentionHighlight=!v}
 		case "confirm_quit":
 			if v,err:=strconv.ParseBool(value);err==nil{cfg.QuitWithoutConfirm=!v}
+		case "lines_per_scroll":
+			if v, err := strconv.Atoi(value); err == nil { cfg.LinesPerScroll = min(99,max(1,v)) }
 		case "show_startup_splash":
 			if v,err:=strconv.ParseBool(value);err==nil {cfg.ShowStartupSplash=v}
 		case "Zealot_logo", "zealot_logo":
@@ -240,6 +244,9 @@ confirm_quit = true
 show_startup_splash = false
 random_splash_logo = true
 Zealot_logo = 0
+
+# Number of rows moved per mousewheel event (1-99).
+lines_per_scroll = 3
 chatfx_enabled = true
 chatfx_fps = 15
 chatfx_blocked = ""
@@ -294,6 +301,7 @@ func configFileValues(cfg Config) []configFileEntry {
 		{key:"show_startup_splash",value:strconv.FormatBool(cfg.ShowStartupSplash)},
 		{key:"random_splash_logo",value:strconv.FormatBool(!cfg.FixedSplashLogo)},
 		{key:"Zealot_logo",value:strconv.Itoa(cfg.ZealotLogo)},
+		{key:"lines_per_scroll",value:strconv.Itoa(cfg.scrollLines())},
 		{key:"chatfx_enabled",value:strconv.FormatBool(!cfg.FXDisabled)},
 		{key:"chatfx_fps",value:strconv.Itoa(cfg.FXFPS)},
 		{key:"chatfx_blocked",value:strconv.Quote(optionsBlockedEffects(cfg.FXBlocked))},
@@ -566,4 +574,10 @@ func ensureThemeColorsInConfig(path string, contents []byte, theme Theme) error 
 		}
 	}
 	return nil
+}
+
+// A zero-value Config (including older test fixtures) keeps the historic default.
+func (cfg Config) scrollLines() int {
+	if cfg.LinesPerScroll == 0 {return 3}
+	return min(99,max(1,cfg.LinesPerScroll))
 }
