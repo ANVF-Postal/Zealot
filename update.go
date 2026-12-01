@@ -1013,6 +1013,7 @@ func (m model) Update(
 	// -------------------------------------------------------------------------
 
 	handledNewline := false
+	previousInputHeight := m.input.Height()
 
 	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
 		if keyMsg.Keystroke() != "tab" {
@@ -1332,13 +1333,23 @@ func (m model) Update(
 			}
 
 		case "shift+enter", "ctrl+j":
+			if keyMsg.Keystroke()=="shift+enter" && m.longSendUsesShiftEnter(){
+				m.sendCurrentMessage()
+				if m.fxSalt==0 {m.fxSalt=uint64(time.Now().UnixNano())}
+				return m,m.ensureChatFXTick()
+			}
 			m.input.InsertString("\n")
 			handledNewline = true
 
 		case "enter":
-			m.sendCurrentMessage()
-			if m.fxSalt == 0 { m.fxSalt = uint64(time.Now().UnixNano()) }
-			return m, m.ensureChatFXTick()
+			if m.longSendUsesShiftEnter(){
+				m.input.InsertString("\n")
+				handledNewline=true
+			}else{
+				m.sendCurrentMessage()
+				if m.fxSalt == 0 { m.fxSalt = uint64(time.Now().UnixNano()) }
+				return m, m.ensureChatFXTick()
+			}
 		}
 	}
 
@@ -1352,13 +1363,12 @@ func (m model) Update(
 	// -------------------------------------------------------------------------
 
 	var inputCmd tea.Cmd
-	previousInputHeight := m.input.Height()
 
 	if !handledNewline {
 		m.input, inputCmd = m.input.Update(msg)
 	}
 	// Raise the composer cap only while writing a /long message.
-	if strings.HasPrefix(strings.ToLower(m.input.Value()), "/long ") {
+	if m.longComposerDraft() {
 		m.input.CharLimit = maxLongMessage + len("/long ")
 	} else {
 		m.input.CharLimit = maxMessage
@@ -1368,7 +1378,8 @@ func (m model) Update(
 			m.cancelReply()
 		}
 	}
-	if m.cfg.AdaptiveHeight && m.input.Height() != previousInputHeight {
+	if m.input.DynamicHeight!=m.adaptiveComposerActive(){m.resizeInput()}
+	if m.input.Height() != previousInputHeight {
 		// Scroll limits depend on the available pane height, so recompute them
 		// only when the adaptive textarea actually changes height.
 		m.clampScroll()

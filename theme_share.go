@@ -121,7 +121,7 @@ func (m model) renderThemeShareLines(packet Packet, width int) []string {
 			Background(lipgloss.Color(packet.Theme.Colors.Background)).
 			Bold(true)
 	}
-	nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(packet.User.Color)).Background(bg).Bold(true)
+	nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.displayUsernameColor(packet.User.Color))).Background(bg).Bold(true)
 	prefix := muted.Render(m.timestampPrefix(packet.Time,width)) +
 		nameStyle.Render(terminalSafeText(packet.User.Name)) + normal.Render(" sent a ")
 	link := accent.Render("[Theme]") + normal.Render("!")

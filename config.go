@@ -36,6 +36,7 @@ type Config struct {
 	TwelveHourTime bool
 	TimeOffsetMinutes int
 	DisableMentionHighlight bool
+	MonochromeNames bool
 	QuitWithoutConfirm bool
 	ShowStartupSplash bool
 	FixedSplashLogo bool
@@ -49,6 +50,8 @@ type Config struct {
 	FXBlocked uint16
 	InputHeight      int
 	AdaptiveHeight   bool
+	AdaptOnlyLong bool
+	LongShiftEnterSend bool
 	HeightMaxPercent int
 	Theme
 }
@@ -168,6 +171,12 @@ func loadConfig() (Config, error) {
 			if v,err:=strconv.ParseBool(value);err==nil{cfg.TwelveHourTime=v}
 		case "timestamp_offset_minutes":
 			if v,err:=strconv.Atoi(value);err==nil{cfg.TimeOffsetMinutes=min(1439,max(-1439,v))}
+		case "monochrome_names":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.MonochromeNames=v}
+		case "adapt_only_long":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.AdaptOnlyLong=v}
+		case "long_shift_enter_send":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.LongShiftEnterSend=v}
 		case "highlight_mentions":
 			if v,err:=strconv.ParseBool(value);err==nil{cfg.DisableMentionHighlight=!v}
 		case "confirm_quit":
@@ -254,6 +263,8 @@ timestamp_12_hour = false
 timestamp_offset_minutes = 0
 # Highlight the background of messages mentioning you.
 highlight_mentions = true
+# Display usernames in the local theme accent rather than their individual colors.
+monochrome_names = false
 # Require confirmation when clicking Quit.
 confirm_quit = true
 # Open the splash screen at startup.
@@ -283,6 +294,10 @@ input_height = 1
 
 # Grow the composer as you type (true/false).
 adaptive_height = false
+# Restrict adaptive composer height to /long drafts (requires adaptive_height).
+adapt_only_long = false
+# For /long drafts, Enter inserts a newline and Shift+Enter sends.
+long_shift_enter_send = false
 
 # Maximum share of terminal height used by the composer (1-100).
 height_max_percent = 30
@@ -324,6 +339,7 @@ func configFileValues(cfg Config) []configFileEntry {
 		{key:"timestamp_12_hour",value:strconv.FormatBool(cfg.TwelveHourTime)},
 		{key:"timestamp_offset_minutes",value:strconv.Itoa(cfg.TimeOffsetMinutes)},
 		{key:"highlight_mentions",value:strconv.FormatBool(!cfg.DisableMentionHighlight)},
+		{key:"monochrome_names",value:strconv.FormatBool(cfg.MonochromeNames)},
 		{key:"confirm_quit",value:strconv.FormatBool(!cfg.QuitWithoutConfirm)},
 		{key:"show_startup_splash",value:strconv.FormatBool(cfg.ShowStartupSplash)},
 		{key:"random_splash_logo",value:strconv.FormatBool(!cfg.FixedSplashLogo)},
@@ -337,6 +353,8 @@ func configFileValues(cfg Config) []configFileEntry {
 		{key:"chatfx_blocked",value:strconv.Quote(optionsBlockedEffects(cfg.FXBlocked))},
 		{key: "input_height", value: strconv.Itoa(cfg.InputHeight)},
 		{key: "adaptive_height", value: strconv.FormatBool(cfg.AdaptiveHeight)},
+		{key:"adapt_only_long",value:strconv.FormatBool(cfg.AdaptOnlyLong)},
+		{key:"long_shift_enter_send",value:strconv.FormatBool(cfg.LongShiftEnterSend)},
 		{key: "height_max_percent", value: strconv.Itoa(cfg.HeightMaxPercent)},
 	}
 	return append(entries, themeConfigFileValues(cfg.Theme)...)

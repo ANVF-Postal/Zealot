@@ -273,7 +273,7 @@ func (m model) View() tea.View {
 	for _, name := range m.privateTypingOrder {
 		if user, ok := m.privateTyping[name]; ok {
 			typingLine = lipgloss.NewStyle().
-				Foreground(lipgloss.Color(user.Color)).
+				Foreground(lipgloss.Color(m.displayUsernameColor(user.Color))).
 				Background(lipgloss.Color(m.cfg.Theme.Background)).
 				Width(m.chatContentWidth(m.width)).
 				Render("  " + terminalSafeText(user.Name) + " is whispering to you…")
@@ -581,6 +581,7 @@ func (m model) renderStatusBar(usersOpen, splashOpen bool) (string, footerTarget
 	targets := footerTargets{}
 	includeSend := !m.themePacking && m.themeIncoming == nil && !m.themeShareConfirm && !usersOpen && (!splashOpen || m.themesOpen)
 	sendPrefix := "Enter: "
+	if !m.themesOpen && m.longSendUsesShiftEnter(){sendPrefix="Shift+Enter: "}
 	sendText := "[Send]"
 	quitWidth := lipgloss.Width(quitText)
 	applyWidth := 0

@@ -119,7 +119,7 @@ func (m model) renderPollLines(packet Packet, width int) []string {
 	rendered := make([]string,len(rows))
 	headerRows := []string(nil)
 	if packet.Poll != nil {
-		nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(packet.User.Color)).Background(bg).Bold(true)
+		nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.displayUsernameColor(packet.User.Color))).Background(bg).Bold(true)
 		kind := "POLL"
 		if packet.Poll.Multi { kind="MULTIPOLL" }
 		styledHeader := muted.Render(m.timestampPrefix(packet.Time,width)) +

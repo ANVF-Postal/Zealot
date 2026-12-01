@@ -563,7 +563,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 				}
 			}
 		}
-		nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(nameColor)).Background(bg).Bold(true)
+		nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.displayUsernameColor(nameColor))).Background(bg).Bold(true)
 		timeStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.MutedTextColor)).Background(bg)
 		styled := ""
 		if compact {
@@ -626,7 +626,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 				action = msg.User.Name + " rolled: "
 			}
 		}
-		userStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(msg.User.Color)).Background(bg)
+		userStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.displayUsernameColor(msg.User.Color))).Background(bg)
 		styled := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.MutedTextColor)).Background(bg).Render(m.timestampPrefix(msg.Time,width)) +
 			m.styles.accent.Render(label) + normalBodyStyle.Render(" ")
 		if msg.Type == "roll_result" {
@@ -729,7 +729,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 	timeStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.MutedTextColor)).Background(bg)
 	timeText := m.timestampText(msg.Time,width)
 	nameStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color(msg.User.Color)).
+		Foreground(lipgloss.Color(m.displayUsernameColor(msg.User.Color))).
 		Background(bg).
 		Bold(true)
 
@@ -1004,4 +1004,9 @@ func colorChangeTextSuffix(msg Packet) string {
 		return ""
 	}
 	return " █ → █"
+}
+
+func (m model) displayUsernameColor(original string) string {
+	if m.cfg.MonochromeNames{return m.cfg.Theme.AccentColor}
+	return original
 }

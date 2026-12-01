@@ -454,7 +454,7 @@ func (m model) userRowsRange(start, end int) []string {
 		rowEnd := rowIndex + len(parts)
 		if rowEnd > start && rowIndex < end {
 			style := lipgloss.NewStyle().
-				Foreground(lipgloss.Color(user.Color)).
+				Foreground(lipgloss.Color(m.displayUsernameColor(user.Color))).
 				Background(lipgloss.Color(m.cfg.Theme.Background)).
 				Bold(true)
 			marker := ""
@@ -653,13 +653,13 @@ func (m *model) resizeInput() {
 	// terminal drops below 17 rows. Reduce the composer by one content row
 	// for every terminal row below that threshold, down to its one-row floor.
 	// This makes the configured height the starting height, not a hard minimum.
-	if !m.cfg.AdaptiveHeight && baseHeight > 1 {
+	if !m.adaptiveComposerActive() && baseHeight > 1 {
 		rowsBelowThreshold := max(0, 17-m.height)
 		baseHeight = max(1, baseHeight-rowsBelowThreshold)
 	}
 
 	minChatHeight := 3
-	if m.cfg.AdaptiveHeight {
+	if m.adaptiveComposerActive() {
 		minChatHeight = 2
 	}
 
@@ -677,7 +677,7 @@ func (m *model) resizeInput() {
 		baseHeight = layoutMax
 	}
 
-	if m.cfg.AdaptiveHeight {
+	if m.adaptiveComposerActive() {
 		percent := m.cfg.HeightMaxPercent
 		if percent < 1 {
 			percent = 1

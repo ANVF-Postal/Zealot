@@ -88,6 +88,7 @@ func (m *model) optionsRows() []optionsRow {
 			{label:"Offset minutes",value:fmt.Sprintf("[-] %s%02d [+]",sign,offset%60),change:func(n int){d.TimeOffsetMinutes=min(1439,max(-1439,d.TimeOffsetMinutes+n))}},
 			{},
 			{label:"Highlight mentions",value:optionsToggle(!d.DisableMentionHighlight),change:func(_ int){d.DisableMentionHighlight=!d.DisableMentionHighlight}},
+			{label:"Monochrome names",value:optionsToggle(d.MonochromeNames),change:func(_ int){d.MonochromeNames=!d.MonochromeNames}},
 			{},
 			{label:"Confirm Quit click",value:optionsToggle(!d.QuitWithoutConfirm),change:func(_ int){d.QuitWithoutConfirm=!d.QuitWithoutConfirm}},
 		}
@@ -96,6 +97,9 @@ func (m *model) optionsRows() []optionsRow {
 			{label:"Input height", value:fmt.Sprintf("[-] %d [+]",d.InputHeight), change:func(n int){d.InputHeight = min(8,max(1,d.InputHeight+n))}},
 			{label:"Adaptive height", value:optionsToggle(d.AdaptiveHeight), change:func(_ int){d.AdaptiveHeight = !d.AdaptiveHeight}},
 			{label:"Maximum height (%)", value:fmt.Sprintf("[-] %d [+]",d.HeightMaxPercent), change:func(n int){if d.AdaptiveHeight {d.HeightMaxPercent=min(100,max(1,d.HeightMaxPercent+n))}}},
+			{label:"Only adapt for /long",value:optionsToggle(d.AdaptOnlyLong),change:func(_ int){d.AdaptOnlyLong=!d.AdaptOnlyLong}},
+			{},
+			{label:"/long Shift + Enter send",value:optionsToggle(d.LongShiftEnterSend),change:func(_ int){d.LongShiftEnterSend=!d.LongShiftEnterSend}},
 		}
 	case 3:
 		rows = []optionsRow{{label:"Enable ChatFX",value:optionsToggle(!d.FXDisabled),change:func(_ int){d.FXDisabled=!d.FXDisabled}},{label:"Animation FPS",value:fmt.Sprintf("[-] %d [+]",d.FXFPS),change:func(n int){d.FXFPS=min(chatFXMaxFPS,max(1,d.FXFPS+n))}}}
@@ -116,6 +120,7 @@ func (m *model) optionsActions() []optionsRow {
 		d.TwelveHourTime=false
 		d.TimeOffsetMinutes=0
 		d.DisableMentionHighlight=false
+		d.MonochromeNames=false
 		d.QuitWithoutConfirm=false
 		d.ShowStartupSplash=defaults.ShowStartupSplash
 		d.FixedSplashLogo=false
@@ -129,6 +134,8 @@ func (m *model) optionsActions() []optionsRow {
 		d.FXBlocked=0
 		d.InputHeight=defaults.InputHeight
 		d.AdaptiveHeight=defaults.AdaptiveHeight
+		d.AdaptOnlyLong=false
+		d.LongShiftEnterSend=false
 		d.HeightMaxPercent=defaults.HeightMaxPercent
 		m.optionsStatus="Defaults staged; save to apply."
 	}}}
@@ -381,6 +388,9 @@ func optionsHelp(label string) settingHelp {
 	case "Timestamp format": return settingHelp{"Choose 12 or 24-hour time.","Choose a 24-hour clock or a 12-hour clock with AM and PM."}
 	case "Offset hours": return settingHelp{"Adjust displayed time by hours.","Adds a signed manual offset to the client-local timestamp. Zero keeps the operating system's local time."}
 	case "Offset minutes": return settingHelp{"Fine-tune the time offset.","Adjust the same signed offset in one-minute steps. Hours and minutes together determine the displayed adjustment."}
+	case "Monochrome names":return settingHelp{"Display names using the theme accent.","Uses your local theme accent for usernames in chat, the roster, whispers and other colored username displays. Other users still see the original colors."}
+	case "Only adapt for /long":return settingHelp{"Grow the composer only for /long.","Requires Adaptive height. Ordinary drafts keep the configured fixed height; /long drafts may grow up to Maximum height (%)."}
+	case "/long Shift + Enter send":return settingHelp{"Use Enter for paragraphs in /long.","On swaps Enter and Shift+Enter for /long drafts only. Enter inserts a newline; Shift+Enter sends. Off retains the normal shortcuts. Ctrl+J always inserts a newline; the Send button still sends."}
 	case "Highlight mentions": return settingHelp{"Highlight the background of mentions.","Controls the background highlight for messages mentioning you. Inline @username colors and notification bells are unaffected."}
 	case "Hide compact timestamps":return settingHelp{"Hide times in compact mode only.","When enabled, timestamps disappear while compact chat layout is active. Normal layout retains timestamps unless Show timestamps is off."}
 	case "Mouse support":return settingHelp{"Enable terminal mouse input.","Off disables mouse clicks, hover, selection and wheel input in Zealot. Press Ctrl+, to open Settings, Tab to Advanced, then use arrows and Enter to re-enable. Ctrl+S saves."}

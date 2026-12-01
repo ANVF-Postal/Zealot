@@ -75,7 +75,7 @@ func (m model) messageBodyRangesForLineCount(msg Packet, width, lineCount int) [
 	bg := m.messageBackground(msg)
 	bodyStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.TextColor)).Background(bg)
 	nameStyle := lipgloss.NewStyle().
-		Foreground(lipgloss.Color(msg.User.Color)).
+		Foreground(lipgloss.Color(m.displayUsernameColor(msg.User.Color))).
 		Background(bg).
 		Bold(true)
 	timeText := m.timestampText(msg.Time,width)
@@ -467,7 +467,7 @@ func (m model) messageLinkRangesForLineCount(msg Packet, width, lineCount int) [
 		compact := m.compactMode(width)
 		if !m.compactMode(width) {
 			bg := m.messageBackground(msg)
-			nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(msg.User.Color)).Background(bg).Bold(true)
+			nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.displayUsernameColor(msg.User.Color))).Background(bg).Bold(true)
 			bodyStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.TextColor)).Background(bg)
 			timestamp := m.styles.time.Render(m.timestampPrefix(msg.Time,width))
 			widePrefix := timestamp + nameStyle.Render(msg.User.Name) + badge + bodyStyle.Render(": ")

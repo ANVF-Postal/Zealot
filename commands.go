@@ -18,6 +18,7 @@ func (m *model) sendCurrentMessage() {
 	sent := m.sendMessage(text, m.replyTargetID)
 	m.input.Reset()
 	m.input.CharLimit = maxMessage
+	if m.cfg.AdaptOnlyLong {m.resizeInput()}
 	if sent && m.replyTargetID != "" {
 		m.cancelReply()
 	}
@@ -316,3 +317,21 @@ func (m *model) sendMessage(text string, replyTo string) bool {
 
 // splashRows builds the splash content at the current terminal width. The
 // fixed-width block lettering spans 74 columns and is centered in the
+
+ // Long draft detection follows the command parser, including whitespace and case.
+func (m model) longComposerDraft() bool {
+	if m.themeEditField!="" || m.themePackNaming || m.optionsEditField!=""{return false}
+	if m.replyTargetID!="" {
+		if p,ok:=m.messageByID[m.replyTargetID];ok && p.Type=="whisper_result"{return false}
+	}
+	fields:=strings.Fields(m.input.Value())
+	return len(fields)>0 && strings.EqualFold(fields[0],"/long")
+}
+
+func (m model) adaptiveComposerActive() bool {
+	return m.cfg.AdaptiveHeight && (!m.cfg.AdaptOnlyLong || m.longComposerDraft())
+}
+
+func (m model) longSendUsesShiftEnter() bool {
+	return m.cfg.LongShiftEnterSend && m.longComposerDraft()
+}
