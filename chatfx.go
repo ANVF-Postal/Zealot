@@ -309,10 +309,10 @@ func (m *model) resetChatFXSimulation() {
 		m.fxAquarium=newAquariumState()
 	}
 	if m.currentChatFX().name=="bubbles" {
-		m.fxBubbles=newBubbleState(chatContentWidth(m.width),max(1,m.messageHeight()-1),m.fxSalt)
+		m.fxBubbles=newBubbleState(m.chatContentWidth(m.width),max(1,m.messageHeight()-1),m.fxSalt)
 	}
 	if m.currentChatFX().name=="fire" {
-		m.fxFire=newDoomFireState(chatContentWidth(m.width),max(1,m.messageHeight()-1),m.fxSalt)
+		m.fxFire=newDoomFireState(m.chatContentWidth(m.width),max(1,m.messageHeight()-1),m.fxSalt)
 	}
 }
 
@@ -335,19 +335,19 @@ func (m *model) advanceChatFXClock(now time.Time) {
 	m.fxSimAccumulator -= steps * chatFXSimulationStep
 	if m.currentChatFX().name=="aquarium" {
 		if m.fxAquarium==nil {m.fxAquarium=newAquariumState()}
-		w,h:=chatContentWidth(m.width),max(1,m.messageHeight()-1)
+		w,h:=m.chatContentWidth(m.width),max(1,m.messageHeight()-1)
 		for step:=int64(0);step<int64(steps);step++ {
 			second:=float64(m.fxSimSteps-uint64(steps)+uint64(step)+1)/30
 			m.fxAquarium.advance(*m,w,h,second)
 		}
 	}
 	if m.currentChatFX().name=="bubbles" {
-		w,h:=chatContentWidth(m.width),max(1,m.messageHeight()-1)
+		w,h:=m.chatContentWidth(m.width),max(1,m.messageHeight()-1)
 		if m.fxBubbles==nil {m.fxBubbles=newBubbleState(w,h,m.fxSalt)}
 		m.fxBubbles.advance(uint64(steps),w,h)
 	}
 	if m.currentChatFX().name=="fire" {
-		w,h:=chatContentWidth(m.width),max(1,m.messageHeight()-1)
+		w,h:=m.chatContentWidth(m.width),max(1,m.messageHeight()-1)
 		if m.fxFire==nil || m.fxFire.width!=w || m.fxFire.height!=doomFireHeight(w,h) {
 			m.fxFire=newDoomFireState(w,h,m.fxSalt)
 		}

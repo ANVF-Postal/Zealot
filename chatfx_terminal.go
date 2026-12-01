@@ -143,7 +143,7 @@ func (m model) terminalCursorNeedsWrap(packet Packet,width int) bool {
     ranges:=m.terminalBodyRanges(packet,lines)
     for i:=len(ranges)-1;i>=0;i-- {
         if ranges[i].End>ranges[i].Start {
-            return ranges[i].End>=chatContentWidth(width)
+            return ranges[i].End>=m.chatContentWidth(width)
         }
     }
     return false
@@ -336,7 +336,7 @@ func (m model) terminalBodyRanges(packet Packet,lines []string) []messageBodyRan
         return m.messageBodyRangesForLineCount(packet,m.width,len(lines))
     }
     ranges:=make([]messageBodyRange,len(lines))
-    contentWidth:=chatContentWidth(m.width)
+    contentWidth:=m.chatContentWidth(m.width)
     prefix:=fmt.Sprintf("[%s] ",packet.Time.Local().Format("15:04"))
     if packet.Type=="me" {
         prefix=fmt.Sprintf("[%s] * %s ",packet.Time.Local().Format("15:04"),packet.User.Name)
@@ -424,7 +424,7 @@ func (m model) renderTerminalRows(visible []string,globalStart int) {
             }
         }
         if lastRow<globalStart || lastRow>=globalStart+len(visible) {continue}
-        contentWidth:=chatContentWidth(m.width)
+        contentWidth:=m.chatContentWidth(m.width)
         if lastColumn>=contentWidth {continue} // no spare cell: must wrap
         if lastColumn>=0 {
             visible[lastRow-globalStart]=terminalCursorAtEnd(
