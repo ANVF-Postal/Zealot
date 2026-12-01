@@ -226,9 +226,11 @@ func TestClickingRosterUsernameInsertsMention(t *testing.T) {
 
 func TestDisabledMentionBackgroundKeepsAccentText(t *testing.T){
 	m:=newMessageInteractionTestModel(80)
-	m.cfg.DisableMentionHighlight=true
+	m.user=User{Name:"Bob",Color:"#92BBFF"}
 	p:=interactionTestPacket("mention","hello @"+m.user.Name)
 	p.Mentions=[]string{m.user.Name}
+	if m.messageBackground(p)!=lipgloss.Color(m.cfg.Theme.MentionBackgroundColor){t.Fatal("fixture must trigger mention background when enabled")}
+	m.cfg.DisableMentionHighlight=true
 	bg:=m.messageBackground(p)
 	if bg!=lipgloss.Color(m.cfg.Theme.Background){t.Fatal("mention background not disabled")}
 	want:=m.mentionStyle(bg,false).Render("@"+m.user.Name)
