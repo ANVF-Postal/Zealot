@@ -34,6 +34,8 @@ func (m *model) openOptionsBrowser() {
 	m.splashOpen = true
 	m.usersOpen = false
 	m.optionsCategory, m.optionsSelected, m.optionsScroll = 0, 0, 0
+	m.optionsRowSelected=false
+	m.closeOptionsHelp()
 	m.optionsDraft = m.cfg
 	m.optionsDraft.FXDisabled=m.fxDisabled
 	m.optionsDraft.FXFPS=m.fxRenderFPS
@@ -149,23 +151,40 @@ func (m *model) clampOptionsScroll() {
 func (m *model) selectOptionsCategory(n int) {
 	m.optionsCategory=min(len(optionsCategories)-1,max(0,n))
 	m.optionsSelected,m.optionsScroll=0,0
+	m.optionsRowSelected=false
+	m.closeOptionsHelp()
 	m.optionsStatus=""
 }
 
 func (m *model) optionsKey(key string) {
+	if m.optionsHelpTitle!="" {
+		switch key {
+		case "esc","escape","f1":m.closeOptionsHelp()
+		case "up":m.scrollOptions(-1)
+		case "down":m.scrollOptions(1)
+		case "pgup":m.scrollOptions(-m.optionsHelpVisibleRows())
+		case "pgdown":m.scrollOptions(m.optionsHelpVisibleRows())
+		case "ctrl+home":m.optionsHelpScroll=0
+		case "ctrl+end":m.optionsHelpScroll=m.maxOptionsHelpScroll()
+		case "tab":m.selectOptionsCategory((m.optionsCategory+1)%len(optionsCategories))
+		case "shift+tab":m.selectOptionsCategory((m.optionsCategory+len(optionsCategories)-1)%len(optionsCategories))
+		}
+		return
+	}
 	if key=="esc" || key=="escape" {m.closeOptionsBrowser();return}
 	m.optionsStatus=""
 	rows:=append(m.optionsRows(),m.optionsActions()...)
 	switch key {
 	case "tab": m.selectOptionsCategory((m.optionsCategory+1)%len(optionsCategories));return
 	case "shift+tab": m.selectOptionsCategory((m.optionsCategory+len(optionsCategories)-1)%len(optionsCategories));return
-	case "up": m.optionsSelected=max(0,m.optionsSelected-1)
-	case "down": m.optionsSelected=min(len(rows)-1,m.optionsSelected+1)
-	case "pgup": m.optionsSelected=max(0,m.optionsSelected-m.optionsVisibleRows())
-	case "pgdown": m.optionsSelected=min(len(rows)-1,m.optionsSelected+m.optionsVisibleRows())
+	case "up": if !m.optionsRowSelected {m.optionsSelected=0}else{m.optionsSelected=max(0,m.optionsSelected-1)};m.optionsRowSelected=true
+	case "down": if !m.optionsRowSelected {m.optionsSelected=0}else{m.optionsSelected=min(len(rows)-1,m.optionsSelected+1)};m.optionsRowSelected=true
+	case "pgup": m.optionsSelected=max(0,m.optionsSelected-m.optionsVisibleRows());m.optionsRowSelected=true
+	case "pgdown": m.optionsSelected=min(len(rows)-1,m.optionsSelected+m.optionsVisibleRows());m.optionsRowSelected=true
 	case "ctrl+s": m.saveOptions()
 	case "f1": m.openOptionsHelp(m.optionsSelected);return
 	case "left","right","enter","space":
+		m.optionsRowSelected=true
 		row:=rows[m.optionsSelected]
 		if row.action!=nil && (key=="enter" || key=="space"){row.action();return}
 		if row.change!=nil {delta:=1;if key=="left"{delta=-1};row.change(delta)}
@@ -178,31 +197,50 @@ func (m *model) optionsKey(key string) {
 }
 
 func (m *model) optionsClick(x,y int) {
-	if y==0 {if x<lipgloss.Width("ZEALOT") || x>=m.width-lipgloss.Width("[X]"){m.closeOptionsBrowser()};return}
+	if y==0 {if x<lipgloss.Width("ZEALOT") || x>=m.width-lipgloss.Width("[X]"){if m.optionsHelpTitle!=""{m.closeOptionsHelp()}else{m.closeOptionsBrowser()}};return}
 	left,right:=m.themeBrowserColumnWidths()
 	x-=m.themeBrowserContentStartX()
 	if x<left {
 		if index:=y-4; index>=0 && index<len(optionsCategories){m.selectOptionsCategory(index)}
 		return
 	}
-	if x<=left || y<4{return}
+	if x<=left || x>left+right || y<4{return}
+	if m.optionsHelpTitle!=""{return}
 	rows:=m.optionsRows()
 	if y==1+m.messageHeight() {
 		for i,a:=range m.optionsActions(){start:=optionsActionStart(i); if x-left-1>=start && x-left-1<start+lipgloss.Width(a.label){a.action();return}}
 		return
 	}
-	if y>=m.messageHeight()-1{return}
+	if y>=4+m.optionsVisibleRows(){return}
+	m.clampOptionsScroll()
+	if x==left+right {
+		visible:=m.optionsVisibleRows()
+		if len(rows)>visible {top,thumb,track:=scrollbarGeometry(len(rows),visible,visible,m.optionsScroll);pos:=y-4;if pos<top || pos>=top+thumb{m.optionsScroll=scrollbarScrollForThumb(pos-thumb/2,len(rows),visible,track,thumb);m.clampOptionsScroll()}}
+		return
+	}
 	i:=y-4+m.optionsScroll
 	if i<0 || i>=len(rows){return}
 	m.optionsSelected=i
+	m.optionsRowSelected=true
 	m.optionsStatus=""
 	row:=rows[i]
+	_,value,start:=optionsRowLayout(row,max(0,right-1))
+	pos:=x-left-1
+	if value!=row.value || pos<start || pos>=start+lipgloss.Width(value){return}
 	if row.action!=nil {row.action();return}
 	if row.change!=nil {
-		delta:=1
-		if strings.HasPrefix(row.value,"[-]") && x-left-1<right-1-lipgloss.Width(row.value)+3 {delta=-1}
-		row.change(delta)
+		if strings.HasPrefix(value,"[-]") {
+			if pos<start+3 {row.change(-1)} else if pos>=start+lipgloss.Width(value)-3 {row.change(1)}
+		} else {row.change(1)}
 	}
+}
+
+// The renderer and mouse hitboxes share the same cell geometry.
+func optionsRowLayout(row optionsRow,width int)(label,value string,start int){
+	value=truncateANSI(row.value,max(0,width-1))
+	start=max(0,width-lipgloss.Width(value))
+	label=truncateANSI(row.label,max(0,start-1))
+	return
 }
 
 func optionsActionStart(i int) int {return []int{0,7,16}[i]}
@@ -223,7 +261,7 @@ func (m model) renderOptionsBrowser() string {
 	status:=""
 	if m.optionsDraft!=m.cfg {status="Unsaved • Ctrl+S"}
 	if m.optionsStatus!="" {status=m.optionsStatus}
-	if status=="" {if rows:=m.optionsRows();m.optionsSelected>=0 && m.optionsSelected<len(rows){status=optionsHelp(rows[m.optionsSelected].label).short}}
+	if m.optionsStatus=="" && m.optionsRowSelected {if rows:=m.optionsRows();m.optionsSelected>=0 && m.optionsSelected<len(rows){status=optionsHelp(rows[m.optionsSelected].label).short;if m.optionsDraft!=m.cfg{status+=" • Unsaved"}}}
 	r:=[]string{m.styles.accent.Render(optionsCategories[m.optionsCategory]),border.Render(strings.Repeat("─",right))}
 	rows:=m.optionsRows()
 	visible:=m.optionsVisibleRows()
@@ -235,9 +273,10 @@ func (m model) renderOptionsBrowser() string {
 		if i<len(rows){
 			row:=rows[i]
 			width:=max(1,right-1)
-			gap:=max(1,width-lipgloss.Width(row.label)-lipgloss.Width(row.value))
-						if i==m.optionsSelected {line=normal.Bold(true).Render(truncateANSI("› "+row.label,max(0,width-lipgloss.Width(row.value)-1)))+normal.Render(strings.Repeat(" ",max(0,width-lipgloss.Width(truncateANSI("› "+row.label,max(0,width-lipgloss.Width(row.value)-1)))-lipgloss.Width(row.value))))+optionsValueStyle(normal,accent,m.cfg.Theme.MutedTextColor,row.value).Render(row.value)
-			}else{line=normal.Render(truncateANSI(row.label+strings.Repeat(" ",gap),max(0,width-lipgloss.Width(row.value))))+optionsValueStyle(normal,accent,m.cfg.Theme.MutedTextColor,row.value).Render(row.value)}
+			label,value,start:=optionsRowLayout(row,width)
+			style:=normal
+			if m.optionsRowSelected && i==m.optionsSelected {style=style.Background(lipgloss.Color(m.cfg.Theme.MentionBackgroundColor))}
+			line=style.Render(label+strings.Repeat(" ",max(0,start-lipgloss.Width(label))))+optionsValueStyle(style,accent,m.cfg.Theme.MutedTextColor,row.value).Render(value)
 		}
 		glyph:="│"
 		if len(rows)>visible && j<track && j>=top && j<top+thumb {glyph="█"}
@@ -247,9 +286,10 @@ func (m model) renderOptionsBrowser() string {
 		r=fitThemeRows(r,height-3,right,bg)
 		r=append(r,normal.Render(status),border.Render(strings.Repeat("─",right)))
 		buttons:=""
-		for i,a:=range m.optionsActions(){if i>0 {buttons+=normal.Render(" ")};if m.optionsSelected==len(rows)+i{buttons+=selected.Render(a.label)}else{buttons+=m.styles.accent.Render(a.label)}}
+		for i,a:=range m.optionsActions(){if i>0 {buttons+=normal.Render(" ")};if m.optionsRowSelected && m.optionsSelected==len(rows)+i{buttons+=selected.Render(a.label)}else{buttons+=m.styles.accent.Render(a.label)}}
 		r=append(r,buttons)
 	}
+	if m.optionsHelpTitle!="" {r=m.renderOptionsHelpRows(right,height)}
 	r=fitThemeRows(r,height,right,bg)
 	div:=make([]string,height)
 	for i:=range div{div[i]=border.Render("│")}
@@ -324,17 +364,62 @@ func (m *model) openOptionsHelp(index int) {
 	rows:=m.optionsRows()
 	if index<0 || index>=len(rows){return}
 	m.optionsSelected=index
+	m.optionsRowSelected=true
 	label:=rows[index].label
 	help:=optionsHelp(label)
 	if help.detail==""{return}
 	m.optionsHelpTitle=label
-	m.openLongReader(Packet{Type:"message",Long:true,Text:help.detail})
+	m.optionsHelpScroll=0
 }
 
 func (m *model) optionsRightClick(x,y int) {
 	left,right:=m.themeBrowserColumnWidths()
 	x-=m.themeBrowserContentStartX()
-	if x<=left || x>=left+right || y<4 || y>=4+m.optionsVisibleRows(){return}
+	if x<=left || x>left+right{return}
+	if m.optionsHelpTitle!="" {if y>=2 && y<2+m.messageHeight(){m.closeOptionsHelp()};return}
+	if x==left+right || y<4 || y>=4+m.optionsVisibleRows(){return}
 	m.clampOptionsScroll()
 	m.openOptionsHelp(y-4+m.optionsScroll)
+}
+
+func (m *model) closeOptionsHelp(){
+	m.optionsHelpTitle=""
+	m.optionsHelpScroll=0
+}
+
+func (m model) optionsHelpVisibleRows() int {return max(1,m.messageHeight()-2)}
+
+func (m model) optionsHelpLines() []string {
+	_,right:=m.themeBrowserColumnWidths()
+	return wrapText(optionsHelp(m.optionsHelpTitle).detail,max(1,right-1))
+}
+
+func (m model) maxOptionsHelpScroll() int {
+	return max(0,len(m.optionsHelpLines())-m.optionsHelpVisibleRows())
+}
+
+func (m *model) scrollOptions(delta int){
+	if m.optionsHelpTitle!=""{m.optionsHelpScroll=min(max(0,m.optionsHelpScroll+delta),m.maxOptionsHelpScroll());return}
+	m.clampOptionsScroll()
+	m.optionsScroll+=delta
+	m.clampOptionsScroll()
+}
+
+func (m model) renderOptionsHelpRows(width,height int) []string {
+	bg:=lipgloss.Color(m.cfg.Theme.Background)
+	border:=lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.BorderColor)).Background(bg)
+	normal:=lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.TextColor)).Background(bg)
+	rows:=[]string{m.styles.accent.Render(m.optionsHelpTitle),border.Render(strings.Repeat("─",width))}
+	lines:=m.optionsHelpLines()
+	visible:=m.optionsHelpVisibleRows()
+	scroll:=min(max(0,m.optionsHelpScroll),m.maxOptionsHelpScroll())
+	top,thumb,track:=scrollbarGeometry(len(lines),visible,visible,scroll)
+	for j:=0;j<visible && j+2<height;j++{
+		line:=""
+		if i:=j+scroll;i<len(lines){line=normal.Render(lines[i])}
+		glyph:="│"
+		if len(lines)>visible && j<track && j>=top && j<top+thumb{glyph="█"}
+		rows=append(rows,fitThemeRowWithBackground(line,max(0,width-1),bg)+border.Render(glyph))
+	}
+	return rows
 }

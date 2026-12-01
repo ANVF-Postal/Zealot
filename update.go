@@ -341,7 +341,6 @@ func (m model) Update(
 		if m.optionsOpen && m.longReader == nil && mouse.Button == tea.MouseRight {
 			m.optionsRightClick(mouse.X,mouse.Y);return m,nil
 		}
-		if m.optionsHelpTitle!="" && mouse.Button==tea.MouseLeft && mouse.Y==0 {m.closeLongReader();return m,nil}
 		if m.optionsOpen && m.longReader == nil && mouse.Button == tea.MouseLeft {
 			if mouse.Y == 0 || (mouse.Y >= 2 && mouse.Y < 2+m.messageHeight()) {
 				m.optionsClick(mouse.X, mouse.Y)
@@ -934,8 +933,7 @@ func (m model) Update(
 
 	if mouseMsg, ok := msg.(tea.MouseWheelMsg); ok {
 		if m.optionsOpen && m.longReader == nil {
-			if mouseMsg.Button == tea.MouseWheelUp { m.optionsScroll -= 3 } else if mouseMsg.Button == tea.MouseWheelDown { m.optionsScroll += 3 }
-			m.clampOptionsScroll()
+			if mouseMsg.Button == tea.MouseWheelUp { m.scrollOptions(-1) } else if mouseMsg.Button == tea.MouseWheelDown { m.scrollOptions(1) }
 			return m, nil
 		}
 		if m.commandsOpen {
@@ -1013,9 +1011,6 @@ func (m model) Update(
 		}
 		if keyMsg.Keystroke() == "ctrl+," && !m.optionsOpen && !m.themesOpen && !m.commandsOpen && m.longReader == nil {
 			m.openOptionsBrowser(); return m, nil
-		}
-		if m.optionsHelpTitle!="" {
-			switch keyMsg.Keystroke(){case "esc","escape","pgup","pgdown","ctrl+home","ctrl+end","ctrl+c","ctrl+q":default:return m,nil}
 		}
 		if m.optionsOpen && m.longReader == nil && keyMsg.Keystroke() != "ctrl+c" && keyMsg.Keystroke() != "ctrl+q" {
 			m.optionsKey(keyMsg.Keystroke()); return m, nil
@@ -1465,8 +1460,8 @@ func (m *model) applyMouseMotion(x, y int) {
 func (m *model) scrollPage(up bool) {
 	if m.optionsOpen && m.longReader == nil {
 		step := m.optionsVisibleRows()
-		if up { m.optionsScroll -= step } else { m.optionsScroll += step }
-		m.clampOptionsScroll(); return
+		if m.optionsHelpTitle!=""{step=m.optionsHelpVisibleRows()}
+		if up { m.scrollOptions(-step) } else { m.scrollOptions(step) }; return
 	}
 	if m.commandsOpen {
 		if up {m.commandsScroll-=m.commandsVisibleHeight()} else {m.commandsScroll+=m.commandsVisibleHeight()}
