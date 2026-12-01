@@ -44,6 +44,7 @@ func (m *model) openOptionsBrowser() {
 }
 
 func (m *model) closeOptionsBrowser() {
+	if m.optionsEditField!="" {m.cancelOptionsEdit();return}
 	if m.optionsDraft != m.cfg && m.optionsStatus != "Unsaved changes. Esc again to discard." {
 		m.optionsStatus = "Unsaved changes. Esc again to discard."
 		return
@@ -64,8 +65,8 @@ func (m *model) optionsRows() []optionsRow {
 	switch m.optionsCategory {
 	case 0:
 		rows = []optionsRow{
-			{label:"Username", value:d.Name},
-			{label:"Color", value:d.UserColor},
+			{label:"Username", value:d.Name,action:func(){m.beginOptionsEdit("Username")}},
+			{label:"Color", value:d.UserColor,action:func(){m.beginOptionsEdit("Color")}},
 			{label:"Splash on startup",value:optionsToggle(d.ShowStartupSplash),change:func(_ int){d.ShowStartupSplash=!d.ShowStartupSplash}},
 			{label:"Random splash logo",value:optionsToggle(!d.FixedSplashLogo),change:func(_ int){d.FixedSplashLogo=!d.FixedSplashLogo;if d.FixedSplashLogo{d.ZealotLogo=m.splashLogoIndex}}},
 			{label:"Lines per scroll",value:fmt.Sprintf("[-] %d [+]",d.scrollLines()),change:func(n int){d.LinesPerScroll=min(99,max(1,d.scrollLines()+n))}},
@@ -123,12 +124,15 @@ func (m *model) optionsActions() []optionsRow {
 }
 
 func (m *model) saveOptions() {
+	m.optionsStatus=""
 	d:=m.optionsDraft
 	var entries []configFileEntry
 	old:=configFileValues(m.cfg)
 	for i,entry:=range configFileValues(d){if entry.value!=old[i].value || (entry.key=="Zealot_logo" && d.FixedSplashLogo && !m.cfg.FixedSplashLogo){entries=append(entries,entry)}}
 	if len(entries)>0 {if err:=saveConfigValues(entries);err!=nil{m.optionsStatus="Save failed: "+err.Error();return}}
+	oldConfig:=m.cfg
 	m.cfg=d
+	m.applyOptionsIdentity(oldConfig)
 	if d.FixedSplashLogo{m.splashLogoIndex=d.ZealotLogo}
 	m.fxDisabled=d.FXDisabled
 	m.fxRenderFPS=d.FXFPS
@@ -141,7 +145,7 @@ func (m *model) saveOptions() {
 	m.clampScroll()
 	m.clampSplashScroll()
 	m.optionsDraft=m.cfg
-	m.optionsStatus="Saved."
+	if m.optionsStatus=="" {m.optionsStatus="Saved."}
 }
 
 func (m model) optionsVisibleRows() int { return max(1,m.messageHeight()-5) }
@@ -205,6 +209,7 @@ func (m *model) optionsKey(key string) {
 }
 
 func (m *model) optionsClick(x,y int) {
+	if m.optionsEditField!=""{return}
 	if y==0 {if x<lipgloss.Width("ZEALOT") || x>=m.width-lipgloss.Width("[X]"){if m.optionsHelpTitle!=""{m.closeOptionsHelp()}else{m.closeOptionsBrowser()}};return}
 	left,right:=m.themeBrowserColumnWidths()
 	x-=m.themeBrowserContentStartX()
@@ -284,7 +289,9 @@ func (m model) renderOptionsBrowser() string {
 			label,value,start:=optionsRowLayout(row,width)
 			style:=normal
 			if m.optionsRowSelected && i==m.optionsSelected {style=style.Background(lipgloss.Color(m.cfg.Theme.MentionBackgroundColor))}
-			line=style.Render(label+strings.Repeat(" ",max(0,start-lipgloss.Width(label))))+optionsValueStyle(style,accent,m.cfg.Theme.MutedTextColor,row.value).Render(value)
+			valueStyle:=optionsValueStyle(style,accent,m.cfg.Theme.MutedTextColor,row.value)
+			if row.label=="Color" && validUserColor(row.value){valueStyle=style.Foreground(lipgloss.Color(row.value))}
+			line=style.Render(label+strings.Repeat(" ",max(0,start-lipgloss.Width(label))))+valueStyle.Render(value)
 		}
 		glyph:="│"
 		if len(rows)>visible && j<track && j>=top && j<top+thumb {glyph="█"}
@@ -345,8 +352,8 @@ type settingHelp struct {short,detail string}
 
 func optionsHelp(label string) settingHelp {
 	switch label {
-	case "Username": return settingHelp{"Your display name.","Your username identifies you to others in the room. This field is currently read-only in Settings."}
-	case "Color": return settingHelp{"Your username color.","Choose the color used for your username. This field is currently read-only in Settings."}
+	case "Username": return settingHelp{"Your display name.","Click the value to edit your username in the composer. Enter stages the new name; Save requests the change from the server. Names must be 1–32 characters with no whitespace."}
+	case "Color": return settingHelp{"Your username color.","Click the value to edit your username color. Enter accepts six hexadecimal digits or an ANSI color index (0–255). Save applies the color to your identity."}
 	case "Terminal bell": return settingHelp{"Control notification sounds.","On rings for incoming chat messages. Off silences the bell. Mention rings for direct mentions, received whispers and replies to your messages."}
 	case "Splash on startup": return settingHelp{"Open the splash screen at launch.","When enabled, Zealot opens its splash screen instead of the chat view at startup."}
 	case "Random splash logo": return settingHelp{"Rotate splash artwork.","When enabled, the splash artwork changes as you open the splash screen or click the logo. When disabled, Save records the currently displayed logo and restores it on subsequent launches."}
@@ -385,6 +392,7 @@ func (m *model) optionsRightClick(x,y int) {
 	left,right:=m.themeBrowserColumnWidths()
 	x-=m.themeBrowserContentStartX()
 	if x<=left || x>left+right{return}
+	if m.optionsEditField!=""{return}
 	if m.optionsHelpTitle!="" {if y>=2 && y<2+m.messageHeight(){m.closeOptionsHelp()};return}
 	if x==left+right || y<4 || y>=4+m.optionsVisibleRows(){return}
 	m.clampOptionsScroll()
@@ -441,4 +449,49 @@ func (m model) optionsWheelContains(x,y int) bool {
 	visible:=m.optionsVisibleRows()
 	if m.optionsHelpTitle!=""{visible=m.optionsHelpVisibleRows()}
 	return y>=4 && y<4+visible
+}
+
+func (m *model) beginOptionsEdit(field string){
+	if m.optionsEditField!=""{return}
+	m.themeComposerBackup=m.input.Value()
+	m.optionsEditField=field
+	value:=m.optionsDraft.Name
+	if field=="Color"{value=m.optionsDraft.UserColor}
+	m.input.Placeholder="Edit "+field+" · Enter confirms"
+	m.input.SetValue(value)
+	m.input.Focus()
+	m.optionsStatus="Editing "+field+" · Enter confirms · Esc cancels"
+}
+
+func (m *model) cancelOptionsEdit(){
+	m.restoreThemeComposer()
+	m.optionsEditField=""
+	m.optionsStatus=""
+}
+
+func (m *model) finishOptionsEdit(){
+	value:=strings.TrimSpace(m.input.Value())
+	switch m.optionsEditField{
+	case "Username":
+		if value=="" || len([]rune(value))>32 || len(strings.Fields(value))!=1 || terminalSafeText(value)!=value{m.optionsStatus="Username: 1–32 characters, no whitespace.";return}
+		m.optionsDraft.Name=value
+	case "Color":
+		normalized,ok:=normalizeUserColor(value)
+		if !ok{m.optionsStatus="Use #RRGGBB or ANSI color 0–255.";return}
+		m.optionsDraft.UserColor=normalized
+	default:return
+	}
+	m.cancelOptionsEdit()
+}
+
+func (m *model) applyOptionsIdentity(old Config){
+	if old.Name==m.cfg.Name && old.UserColor==m.cfg.UserColor{return}
+	if m.client==nil || !m.connected{return}
+	if m.isTyping{m.isTyping=false;m.typingGeneration++;m.sendTyping(false)}
+	if old.Name!=m.cfg.Name{
+		if err:=m.client.send(Packet{Type:"rename",Room:m.room,User:User{Name:m.cfg.Name,Color:m.user.Color}});err!=nil{m.optionsStatus="Saved locally; rename failed: "+err.Error()}
+	}
+	if old.UserColor!=m.cfg.UserColor{
+		if err:=m.client.send(Packet{Type:"color",Room:m.room,User:User{Name:m.user.Name,Color:m.cfg.UserColor}});err!=nil{m.optionsStatus="Saved locally; color change failed: "+err.Error()}else{m.user.Color=m.cfg.UserColor}
+	}
 }

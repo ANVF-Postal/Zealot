@@ -342,6 +342,7 @@ func (m model) Update(
 		if m.optionsOpen && m.longReader == nil && mouse.Button == tea.MouseRight {
 			m.optionsRightClick(mouse.X,mouse.Y);return m,nil
 		}
+		if m.optionsOpen && m.optionsEditField!="" && mouse.Button==tea.MouseLeft && !m.inputSelectionContains(mouse.X,mouse.Y){return m,nil}
 		if m.optionsOpen && m.longReader == nil && mouse.Button == tea.MouseLeft {
 			if mouse.Y == 0 || (mouse.Y >= 2 && mouse.Y < 2+m.messageHeight()) {
 				m.optionsClick(mouse.X, mouse.Y)
@@ -935,6 +936,7 @@ func (m model) Update(
 	if mouseMsg, ok := msg.(tea.MouseWheelMsg); ok {
 		step := m.cfg.scrollLines()
 		if m.optionsOpen && m.longReader == nil {
+			if m.optionsEditField!=""{return m,nil}
 			if !m.optionsWheelContains(mouseMsg.X,mouseMsg.Y){return m,nil}
 			if mouseMsg.Button == tea.MouseWheelUp { m.scrollOptions(-step) } else if mouseMsg.Button == tea.MouseWheelDown { m.scrollOptions(step) }
 			return m, nil
@@ -1016,6 +1018,14 @@ func (m model) Update(
 			m.openOptionsBrowser(); return m, nil
 		}
 		if m.optionsOpen && m.longReader == nil && keyMsg.Keystroke() != "ctrl+c" && keyMsg.Keystroke() != "ctrl+q" {
+			if m.optionsEditField!=""{
+				switch keyMsg.Keystroke(){
+				case "enter":m.finishOptionsEdit()
+				case "esc","escape":m.cancelOptionsEdit()
+				default:var cmd tea.Cmd;m.input,cmd=m.input.Update(msg);return m,cmd
+				}
+				return m,nil
+			}
 			m.optionsKey(keyMsg.Keystroke()); return m, nil
 		}
 		if m.commandsOpen {

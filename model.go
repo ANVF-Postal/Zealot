@@ -36,6 +36,7 @@ type model struct {
 	optionsDraft Config
 	optionsStatus string
 	optionsHelpTitle string
+	optionsEditField string
 	optionsHelpScroll int
 	optionsRowSelected bool
 	splashLogoIndex                  int

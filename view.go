@@ -823,7 +823,7 @@ func (m model) renderViewWithChat(header, chatBox string, usersOpen, splashOpen 
 		Render("> ")
 	firstInputRow := inputView[0]
 	inputView[0] = prompt
-	if m.replyTargetID != "" {
+	if m.replyTargetID != "" && m.optionsEditField=="" {
 		inputView[0] += m.styles.accent.Render(replyComposerPrefix)
 	}
 	inputView[0] += firstInputRow

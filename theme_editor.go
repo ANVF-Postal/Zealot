@@ -2,6 +2,9 @@ package main
 
 import (
 	"fmt"
+	"strconv"
+
+	"charm.land/lipgloss/v2"
 	"strings"
 
 	"github.com/BurntSushi/toml"
@@ -186,7 +189,11 @@ func (m *model) finishThemeFieldEdit() {
 		value = strings.Join(strings.Fields(value), " ")
 	} else {
 		normalized, ok := normalizeUserColor(value)
+		if !ok && m.themeEditField=="mention_background_color" {
+			normalized,ok=blendMentionColor(value,entry.Preset.Colors.Background)
+		}
 		if !ok {
+			if m.themeEditField=="mention_background_color" {m.themeEditError="Use RGB, RGBA (#RRGGBBAA), or ANSI 0–255.";return}
 			m.themeEditError = "Use six hex digits (with or without #), or an ANSI color number (0–255)."
 			return
 		}
@@ -308,4 +315,16 @@ func decodeThemePackBytes(content []byte) (ThemePack, error) {
 		return ThemePack{}, err
 	}
 	return pack, validateThemePack(pack)
+}
+
+// Blend once at editor confirmation; themes retain their ordinary RGB format.
+func blendMentionColor(value, background string)(string,bool){
+	hex:=strings.TrimPrefix(strings.TrimSpace(value),"#")
+	if len(hex)!=8 || !validUserColor(background){return "",false}
+	n,err:=strconv.ParseUint(hex,16,32)
+	if err!=nil{return "",false}
+	alpha:=int(n&255)
+	r,g,b,_:=lipgloss.Color(background).RGBA()
+	mix:=func(fg int,bg uint32)int{return (fg*alpha+int(bg>>8)*(255-alpha)+127)/255}
+	return fmt.Sprintf("#%02X%02X%02X",mix(int(n>>24),r),mix(int(n>>16&255),g),mix(int(n>>8&255),b)),true
 }
