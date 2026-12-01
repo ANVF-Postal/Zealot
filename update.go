@@ -73,6 +73,7 @@ func (m model) Update(
 		m.commandsHoldGeneration++
 		m.clampThemeSelection()
 		m.clampThemeDetailsScroll()
+		if m.optionsOpen {m.clampOptionsScroll()}
 		m.splashScrollDragging = false
 		m.splashScrollbarHoldDirection = 0
 		m.splashScrollbarHoldGeneration++
@@ -933,6 +934,7 @@ func (m model) Update(
 
 	if mouseMsg, ok := msg.(tea.MouseWheelMsg); ok {
 		if m.optionsOpen && m.longReader == nil {
+			if !m.optionsWheelContains(mouseMsg.X,mouseMsg.Y){return m,nil}
 			if mouseMsg.Button == tea.MouseWheelUp { m.scrollOptions(-1) } else if mouseMsg.Button == tea.MouseWheelDown { m.scrollOptions(1) }
 			return m, nil
 		}

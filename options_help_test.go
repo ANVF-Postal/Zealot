@@ -1,6 +1,10 @@
 package main
 
-import "testing"
+import (
+ "testing"
+ "strings"
+ tea "charm.land/bubbletea/v2"
+)
 
 func TestSettingsFixedSplashLogoPersists(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME",t.TempDir())
@@ -58,4 +62,30 @@ func TestSettingsScrollSingleRow(t *testing.T) {
 	if m.optionsScroll!=1{t.Fatalf("scroll = %d, want 1",m.optionsScroll)}
 	m.scrollOptions(-1)
 	if m.optionsScroll!=0{t.Fatal("scroll did not return to top")}
+}
+
+func TestSettingsWheelMovesRenderedContentExactlyOneRow(t *testing.T) {
+	m:=newModel(defaultConfig(),"default",false,nil)
+	m.width,m.height=80,16
+	m.openOptionsBrowser()
+	m.selectOptionsCategory(3)
+	left,_:=m.themeBrowserColumnWidths()
+	x:=m.themeBrowserContentStartX()+left+2
+	rows:=m.optionsRows()
+	limit:=m.maxOptionsScroll()
+	if limit<3{t.Fatal("test needs overflowing settings")}
+	for offset:=0;offset<=limit;offset++{
+		if m.optionsScroll!=offset{t.Fatalf("wheel offset %d, want %d",m.optionsScroll,offset)}
+		// Verify the first rendered setting, not just the scrollbar thumb.
+		lines:=strings.Split(stripANSISequences(m.renderOptionsBrowser()),"\n")
+		if len(lines)<4 || !strings.Contains(lines[3],rows[offset].label){t.Fatalf("offset %d: first row is not %q: %v",offset,rows[offset].label,lines)}
+		next,_:=m.Update(tea.MouseWheelMsg{X:x,Y:4,Button:tea.MouseWheelDown})
+		m=next.(model)
+	}
+	if m.optionsScroll!=limit{t.Fatal("wheel exceeded bottom")}
+	for offset:=limit;offset>0;offset--{
+		next,_:=m.Update(tea.MouseWheelMsg{X:x,Y:4,Button:tea.MouseWheelUp})
+		m=next.(model)
+		if m.optionsScroll!=offset-1{t.Fatalf("up wheel offset %d, want %d",m.optionsScroll,offset-1)}
+	}
 }

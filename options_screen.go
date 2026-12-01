@@ -144,8 +144,13 @@ func (m *model) saveOptions() {
 
 func (m model) optionsVisibleRows() int { return max(1,m.messageHeight()-5) }
 
+func (m model) maxOptionsScroll() int {
+	return max(0,len(m.optionsRows())-m.optionsVisibleRows())
+}
+
 func (m *model) clampOptionsScroll() {
-	m.optionsScroll=min(max(0,m.optionsScroll),max(0,len(m.optionsRows())-m.optionsVisibleRows()))
+	m.optionsScroll=min(max(0,m.optionsScroll),m.maxOptionsScroll())
+	m.optionsHelpScroll=min(max(0,m.optionsHelpScroll),m.maxOptionsHelpScroll())
 }
 
 func (m *model) selectOptionsCategory(n int) {
@@ -181,13 +186,14 @@ func (m *model) optionsKey(key string) {
 	case "down": if !m.optionsRowSelected {m.optionsSelected=0}else{m.optionsSelected=min(len(rows)-1,m.optionsSelected+1)};m.optionsRowSelected=true
 	case "pgup": m.optionsSelected=max(0,m.optionsSelected-m.optionsVisibleRows());m.optionsRowSelected=true
 	case "pgdown": m.optionsSelected=min(len(rows)-1,m.optionsSelected+m.optionsVisibleRows());m.optionsRowSelected=true
-	case "ctrl+s": m.saveOptions()
+	case "ctrl+s": m.saveOptions();return
 	case "f1": m.openOptionsHelp(m.optionsSelected);return
 	case "left","right","enter","space":
 		m.optionsRowSelected=true
 		row:=rows[m.optionsSelected]
 		if row.action!=nil && (key=="enter" || key=="space"){row.action();return}
 		if row.change!=nil {delta:=1;if key=="left"{delta=-1};row.change(delta)}
+	default:return
 	}
 	visible:=m.optionsVisibleRows()
 	if m.optionsSelected>=len(m.optionsRows()) {return}
@@ -265,7 +271,7 @@ func (m model) renderOptionsBrowser() string {
 	r:=[]string{m.styles.accent.Render(optionsCategories[m.optionsCategory]),border.Render(strings.Repeat("─",right))}
 	rows:=m.optionsRows()
 	visible:=m.optionsVisibleRows()
-	scroll:=min(max(0,m.optionsScroll),max(0,len(rows)-visible))
+	scroll:=min(max(0,m.optionsScroll),m.maxOptionsScroll())
 	top,thumb,track:=scrollbarGeometry(len(rows),visible,visible,scroll)
 	for j:=0;j<visible && j+2<height;j++ {
 		i:=scroll+j
@@ -422,4 +428,14 @@ func (m model) renderOptionsHelpRows(width,height int) []string {
 		rows=append(rows,fitThemeRowWithBackground(line,max(0,width-1),bg)+border.Render(glyph))
 	}
 	return rows
+}
+
+ // Only the scrollable right pane owns Settings wheel events.
+func (m model) optionsWheelContains(x,y int) bool {
+	left,right:=m.themeBrowserColumnWidths()
+	x-=m.themeBrowserContentStartX()
+	if x<=left || x>left+right{return false}
+	visible:=m.optionsVisibleRows()
+	if m.optionsHelpTitle!=""{visible=m.optionsHelpVisibleRows()}
+	return y>=4 && y<4+visible
 }
