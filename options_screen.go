@@ -470,7 +470,7 @@ func (m model) renderOptionsHelpRows(width,height int) []string {
 	top,thumb,track:=scrollbarGeometry(len(lines),visible,visible,scroll)
 	for j:=0;j<visible && j+2<height;j++{
 		line:=""
-		if i:=j+scroll;i<len(lines){line=normal.Render(lines[i])}
+		if i:=j+scroll;i<len(lines){line=m.renderOptionsHelpLine(lines[i],normal)}
 		glyph:="│"
 		if len(lines)>visible && j<track && j>=top && j<top+thumb{glyph="█"}
 		rows=append(rows,fitThemeRowWithBackground(line,max(0,width-1),bg)+border.Render(glyph))
@@ -535,4 +535,14 @@ func (m *model) applyOptionsIdentity(old Config){
 
 func optionsCompactLabel(c Config) string {
 	switch c.compactModeValue(){case "on":return "[ ON ]";case "off":return "[ OFF ]";default:return "[ RESIZE ]"}
+}
+
+ // Style only the choice name, preserving the normal description and colon.
+func (m model) renderOptionsHelpLine(line string,normal lipgloss.Style) string {
+	for _,name:=range []string{"On","Off","Mention","Resize","12-hour","24-hour"}{
+		if strings.HasPrefix(line,name+":"){
+			return normal.Foreground(lipgloss.Color(m.cfg.Theme.AccentColor)).Render(name)+normal.Render(line[len(name):])
+		}
+	}
+	return normal.Render(line)
 }

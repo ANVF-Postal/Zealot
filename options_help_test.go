@@ -1,6 +1,7 @@
 package main
 
 import (
+ "charm.land/lipgloss/v2"
  "testing"
  "strings"
  tea "charm.land/bubbletea/v2"
@@ -134,4 +135,12 @@ func TestExpandedSettingsHelpSeparatesModes(t *testing.T){
   }
   if !found{t.Fatalf("mode %s missing from help: %v",prefix,lines)}
  }
+}
+
+func TestExpandedHelpOnlyAccentsChoiceName(t *testing.T){
+ m:=newModel(defaultConfig(),"default",false,nil)
+ normal:=lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.TextColor)).Background(lipgloss.Color(m.cfg.Theme.Background))
+ line:=m.renderOptionsHelpLine("On: Enable the setting.",normal)
+ want:=normal.Foreground(lipgloss.Color(m.cfg.Theme.AccentColor)).Render("On")+normal.Render(": Enable the setting.")
+ if line!=want{t.Fatalf("choice style: %q want %q",line,want)}
 }
