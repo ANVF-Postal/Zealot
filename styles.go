@@ -105,6 +105,8 @@ func (m model) inputBoxStyle() lipgloss.Style {
 }
 
 func (m model) chatScrollbarX() int {
+	// When hidden, the exclusive content boundary moves beyond the last cell.
+	if m.cfg.HideScrollbars{return m.themeBrowserContentStartX()+m.chatInnerWidth(m.width)}
 	if m.sideBordersHidden(m.width) {
 		return m.width - 1
 	}
@@ -119,5 +121,15 @@ func (m model) chatInnerWidth(width int) int {
 	return max(1,width-2)
 }
 func (m model) chatContentWidth(width int) int {
-	return max(1,m.chatInnerWidth(width)-1)
+	return max(1,m.chatInnerWidth(width)-m.scrollbarColumns())
+}
+
+func (m model) scrollbarColumns() int {
+	if m.cfg.HideScrollbars{return 0}
+	return 1
+}
+
+func (m model) renderScrollbarGlyph(style lipgloss.Style,glyph string) string {
+	if m.cfg.HideScrollbars{return ""}
+	return style.Render(glyph)
 }

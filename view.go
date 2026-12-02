@@ -125,12 +125,12 @@ func (m model) View() tea.View {
 			Foreground(lipgloss.Color(m.cfg.Theme.BorderColor)).
 			Background(bg)
 		contentWidth := m.chatInnerWidth(m.width)
-		textWidth := max(1, contentWidth-1)
+		textWidth := max(1, contentWidth-m.scrollbarColumns())
 
 		rosterRows := make([]string, 0, m.messageHeight())
 		heading := m.styles.accent.Render("  Online users:")
 		heading = padANSIToWidth(heading, textWidth, rowFill)
-		rosterRows = append(rosterRows, heading+scrollbarStyle.Render("^"))
+		rosterRows = append(rosterRows, heading+m.renderScrollbarGlyph(scrollbarStyle,"^"))
 
 		for len(visible) < visibleUsers {
 			visible = append(visible, "")
@@ -146,7 +146,7 @@ func (m model) View() tea.View {
 				i >= railTop && i < railTop+thumbHeight:
 				glyph = "█"
 			}
-			rosterRows = append(rosterRows, text+scrollbarStyle.Render(glyph))
+			rosterRows = append(rosterRows, text+m.renderScrollbarGlyph(scrollbarStyle,glyph))
 		}
 		for len(rosterRows) < m.messageHeight() {
 			rosterRows = append(rosterRows, padANSIToWidth("", contentWidth, rowFill))
@@ -229,11 +229,11 @@ func (m model) View() tea.View {
 	for i := range scrollbarRows {
 		switch {
 		case i == 0:
-			scrollbarRows[i] = scrollbarStyle.Render("^")
+			scrollbarRows[i] = m.renderScrollbarGlyph(scrollbarStyle,"^")
 		case i == chatHeight:
 			style:=scrollbarStyle
 			if m.unreadBelow && m.scroll>0 && m.unreadFlashPhase%2==0{style=style.Foreground(lipgloss.Color(m.cfg.Theme.AccentColor)).Bold(true)}
-			scrollbarRows[i] = style.Render("v")
+			scrollbarRows[i] = m.renderScrollbarGlyph(style,"v")
 		default:
 			trackPosition := i-1
 			glyph := "│"
@@ -243,7 +243,7 @@ func (m model) View() tea.View {
 			if trackPosition >= trackHeight {
 				glyph = " "
 			}
-			scrollbarRows[i] = scrollbarStyle.Render(glyph)
+			scrollbarRows[i] = m.renderScrollbarGlyph(scrollbarStyle,glyph)
 		}
 	}
 	// ChatFX is painted on a copy of the visible chat rows, never the
@@ -315,7 +315,7 @@ func (m model) renderSplashPanel() string {
 		Foreground(lipgloss.Color(m.cfg.Theme.BorderColor)).
 		Background(bg)
 	contentWidth := m.chatInnerWidth(m.width)
-	textWidth := max(1, contentWidth-1)
+	textWidth := max(1, contentWidth-m.scrollbarColumns())
 
 	for len(visible) < visibleHeight {
 		visible = append(visible, "")
@@ -340,7 +340,7 @@ func (m model) renderSplashPanel() string {
 			}
 		}
 		text := padANSIToWidth(line, textWidth, rowFill)
-		rows = append(rows, renderChatRow(rowFill.Width(contentWidth), text+scrollbarStyle.Render(glyph), contentWidth))
+		rows = append(rows, renderChatRow(rowFill.Width(contentWidth), text+m.renderScrollbarGlyph(scrollbarStyle,glyph), contentWidth))
 	}
 	return m.chatBorderStyle().
 		Width(m.width).

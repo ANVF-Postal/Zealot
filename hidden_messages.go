@@ -153,7 +153,7 @@ func (m *model) clampLongReaderScroll() {
 // main chat: top arrow y=2, draggable track y=3..height, bottom arrow at
 // y=1+messageHeight, with the same thumb sizing and positioning helpers.
 func (m model) longReaderScrollbarContains(x, y int) bool {
-	return m.longReader != nil && x == m.chatScrollbarX() &&
+	return !m.cfg.HideScrollbars && m.longReader != nil && x == m.chatScrollbarX() &&
 		y >= 2 && y <= 1+m.messageHeight()
 }
 
@@ -191,7 +191,7 @@ func (m model) renderLongReaderPanel() string {
 		Foreground(lipgloss.Color(m.cfg.Theme.BorderColor)).
 		Background(bg)
 	width := max(1, m.chatInnerWidth(m.width))
-	contentWidth := max(1, width-1)
+	contentWidth := max(1, width-m.scrollbarColumns())
 	height := max(1, m.messageHeight())
 	readerName := strings.NewReplacer("\n", " ", "\r", " ", "\t", " ").Replace(terminalSafeText(m.longReader.User.Name))
 	header := "  [LONG MESSAGE] [" + m.longReader.Time.Local().Format("15:04") + "] " + readerName + " · Esc: close"
@@ -210,7 +210,7 @@ func (m model) renderLongReaderPanel() string {
 		if m.maxLongReaderScroll() > 0 && thumbTop == 0 {
 			spacerRail = "█"
 		}
-		rows = append(rows, padANSIToWidth("", contentWidth, fill)+railStyle.Render(spacerRail))
+		rows = append(rows, padANSIToWidth("", contentWidth, fill)+m.renderScrollbarGlyph(railStyle,spacerRail))
 	}
 	visible := max(0, height-len(rows))
 	for i := 0; i < visible; i++ {
@@ -229,7 +229,7 @@ func (m model) renderLongReaderPanel() string {
 		case i+1 >= trackHeight:
 			rail = " "
 		}
-		rows = append(rows, line+railStyle.Render(rail))
+		rows = append(rows, line+m.renderScrollbarGlyph(railStyle,rail))
 	}
 	return m.chatBorderStyle().Width(m.width).Height(m.messageHeight()).Render(strings.Join(rows, "\n"))
 }

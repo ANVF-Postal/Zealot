@@ -186,7 +186,7 @@ func (m model) themeBrowserListIndexAt(x, y int) (int, bool) {
 	leftStartX := m.themeBrowserContentStartX()
 	firstRowY := 4 // header, outer frame, title, separator
 	if x < leftStartX || x >= leftStartX+leftWidth || y < firstRowY ||
-		x == leftStartX+leftWidth-1 {
+		(!m.cfg.HideScrollbars && x == leftStartX+leftWidth-1) {
 		return 0, false
 	}
 	index := m.themeScroll + y - firstRowY
@@ -202,7 +202,7 @@ func (m model) themeDetailsOverflow() bool {
 	_, width := m.themeBrowserColumnWidths()
 	height := max(1, m.messageHeight())
 	// Measure using the scrollbar width so wrapping is stable once visible.
-	return len(m.themeDetailsRows(max(1,width-1))) > height
+	return len(m.themeDetailsRows(max(1,width-m.scrollbarColumns()))) > height
 }
 
 func (m model) maxThemeDetailsScroll() int {
@@ -210,7 +210,7 @@ func (m model) maxThemeDetailsScroll() int {
 	if !m.themeDetailsOverflow() {
 		return 0
 	}
-	return max(0, len(m.themeDetailsRows(max(1,width-1)))-max(1,m.messageHeight()))
+	return max(0, len(m.themeDetailsRows(max(1,width-m.scrollbarColumns())))-max(1,m.messageHeight()))
 }
 
 func (m *model) clampThemeDetailsScroll() {
@@ -253,7 +253,7 @@ func (m model) themeScrollbarDimensions(pane themeScrollPane) (visible,total,off
 		return m.themeVisibleRows(),len(m.themeEntries),m.themeScroll
 	}
 	_,width := m.themeBrowserColumnWidths()
-	return max(1,m.messageHeight()),len(m.themeDetailsRows(max(1,width-1))),m.themeDetailsScroll
+	return max(1,m.messageHeight()),len(m.themeDetailsRows(max(1,width-m.scrollbarColumns()))),m.themeDetailsScroll
 }
 
 func (m *model) setThemeScrollFromThumbTop(pane themeScrollPane, top int) {
@@ -325,18 +325,18 @@ func (m model) themeScrollbarRow(content string,width int,pane themeScrollPane,r
 	style := lipgloss.NewStyle().
 		Foreground(lipgloss.Color(m.cfg.Theme.BorderColor)).
 		Background(bg)
-	return fitThemeRowWithBackground(content,max(0,width-1),bg)+style.Render(glyph)
+	return fitThemeRowWithBackground(content,max(0,width-m.scrollbarColumns()),bg)+m.renderScrollbarGlyph(style,glyph)
 }
 
 func (m model) themeListScrollbarContains(x,y int) bool {
 	left,_ := m.themeBrowserColumnWidths()
-	return m.themesOpen && x == m.themeBrowserContentStartX()+left-1 &&
+	return !m.cfg.HideScrollbars && m.themesOpen && x == m.themeBrowserContentStartX()+left-1 &&
 		y >= 4 && y < 4+m.themeVisibleRows()
 }
 
 func (m model) themeDetailsScrollbarContains(x,y int) bool {
 	_,right := m.themeBrowserColumnWidths()
-	return m.themesOpen && x == m.themeBrowserDividerX()+right &&
+	return !m.cfg.HideScrollbars && m.themesOpen && x == m.themeBrowserDividerX()+right &&
 		y >= 2 && y < 2+max(1,m.messageHeight())
 }
 
@@ -468,7 +468,7 @@ func (m model) renderThemeBrowser() string {
 		leftRows[row] = m.themeScrollbarRow(leftRows[row],leftWidth,themeListPane,row-2)
 	}
 
-	detailWidth := max(1,rightWidth-1)
+	detailWidth := max(1,rightWidth-m.scrollbarColumns())
 	details := m.themeDetailsRows(detailWidth)
 	detailsScroll := min(max(0,m.themeDetailsScroll),max(0,len(details)-contentHeight))
 	rightRows := fitThemeRows(details[detailsScroll:],contentHeight,rightWidth,bg)
@@ -583,7 +583,7 @@ func themeApplyButtonRow() int { return themeActionButtonRow() }
 
 func (m model) themeApplyButtonRowIndex() int {
 	_, rightWidth := m.themeBrowserColumnWidths()
-	rightWidth--
+	rightWidth-=m.scrollbarColumns()
 	return m.themeActionButtonRowForWidth(rightWidth)-m.themeDetailsScroll
 }
 
@@ -785,7 +785,7 @@ func (m model) themeDescriptionContains(x, y int) bool {
 	leftWidth, rightWidth := m.themeBrowserColumnWidths()
 	rightStartX := m.themeBrowserContentStartX() + leftWidth + 1
 	if x < rightStartX || x >= rightStartX+rightWidth ||
-		x == rightStartX+rightWidth-1 {
+		(!m.cfg.HideScrollbars && x == rightStartX+rightWidth-1) {
 		return false
 	}
 	if y < 2 || y >= 2+max(1,m.messageHeight()) {
@@ -804,7 +804,7 @@ func (m model) themeColorFieldAt(x, y int) (string, bool) {
 	leftWidth, rightWidth := m.themeBrowserColumnWidths()
 	rightStartX := m.themeBrowserContentStartX() + leftWidth + 1
 	if x < rightStartX || x >= rightStartX+rightWidth ||
-		x == rightStartX+rightWidth-1 {
+		(!m.cfg.HideScrollbars && x == rightStartX+rightWidth-1) {
 		return "", false
 	}
 	if y < 2 || y >= 2+max(1,m.messageHeight()) {

@@ -627,7 +627,7 @@ func (m model) Update(
 				return m, nil
 			}
 		}
-		if m.usersOpen && mouse.Button == tea.MouseLeft && mouse.X == m.chatScrollbarX() && m.maxUsersScroll() > 0 {
+		if m.usersOpen && mouse.Button == tea.MouseLeft && !m.cfg.HideScrollbars && mouse.X == m.chatScrollbarX() && m.maxUsersScroll() > 0 {
 			visible := m.usersPanelHeight()
 			firstTrackY := 3
 			topArrowY := 2 // aligned with the Online users heading
@@ -657,7 +657,7 @@ func (m model) Update(
 				return m, nil
 			}
 		}
-		if m.commandsOpen && mouse.Button == tea.MouseLeft && mouse.X == m.chatScrollbarX() && mouse.Y >= 2 && mouse.Y <= 1+m.messageHeight() {
+		if m.commandsOpen && mouse.Button == tea.MouseLeft && !m.cfg.HideScrollbars && mouse.X == m.chatScrollbarX() && mouse.Y >= 2 && mouse.Y <= 1+m.messageHeight() {
 			if m.maxCommandsScroll()==0 { return m,nil }
 			top,thumb,track:=m.commandsScrollbarThumb()
 			trackY:=min(max(0,mouse.Y-3),track-1)
@@ -674,7 +674,7 @@ func (m model) Update(
 				m.setCommandsScrollFromTrack(trackY); return m,nil
 			}
 		}
-		if m.splashOpen && mouse.Button == tea.MouseLeft && mouse.X == m.chatScrollbarX() && m.maxSplashScroll() > 0 {
+		if m.splashOpen && mouse.Button == tea.MouseLeft && !m.cfg.HideScrollbars && mouse.X == m.chatScrollbarX() && m.maxSplashScroll() > 0 {
 			visible := m.splashPanelHeight()
 			firstTrackY := 3
 			topArrowY := 2

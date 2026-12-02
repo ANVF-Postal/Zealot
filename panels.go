@@ -275,7 +275,7 @@ func (m model) splashLogoContains(x, y int) bool {
 
 func (m model) splashRows() []string {
 	logo := m.activeSplashLogo()
-	width := max(1,m.chatInnerWidth(m.width)-1)
+	width := m.chatContentWidth(m.width)
 	center := func(value string) string {
 		value = truncateANSI(value, width)
 		padding := max(0, (width-lipgloss.Width(value))/2)
@@ -401,7 +401,7 @@ func (m model) userRowCount() int {
 	if len(m.onlineUsers) == 0 {
 		return 1
 	}
-	width := m.width - 12
+	width := m.width - 12 + (1-m.scrollbarColumns())
 	if width < 8 {
 		width = 8
 	}
@@ -439,7 +439,7 @@ func (m model) userRowsRange(start, end int) []string {
 		return nil
 	}
 
-	width := m.width - 12
+	width := m.width - 12 + (1-m.scrollbarColumns())
 	if width < 8 {
 		width = 8
 	}
@@ -506,7 +506,7 @@ func (m model) userNameAt(x, y int) string {
 	if localX < 4 {
 		return ""
 	}
-	width := m.width - 12
+	width := m.width - 12 + (1-m.scrollbarColumns())
 	if width < 8 {
 		width = 8
 	}
@@ -1076,7 +1076,7 @@ func (m *model) clampScroll() {
 }
 
 func (m model) scrollbarContains(x, y int) bool {
-	return x == m.chatScrollbarX() && y >= 2 && y <= 1+m.messageHeight()
+	return !m.cfg.HideScrollbars && x == m.chatScrollbarX() && y >= 2 && y <= 1+m.messageHeight()
 }
 
 func (m model) scrollbarThumb() (top, thumbHeight, trackHeight int) {

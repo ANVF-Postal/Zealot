@@ -28,6 +28,7 @@ type Theme struct {
 }
 
 type Config struct {
+	HideScrollbars bool
 	KeepFXRunningInMenus bool
 	HideKeyboardShortcuts bool
 	DisableCursorBlink bool
@@ -170,6 +171,8 @@ func parseConfigData(data []byte) Config {
 			if v,err:=strconv.ParseBool(value);err==nil{cfg.HideKeyboardShortcuts=!v}
 		case "pause_fx_in_menus":
 			if v,err:=strconv.ParseBool(value);err==nil{cfg.KeepFXRunningInMenus=!v}
+		case "show_scrollbars":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.HideScrollbars=!v}
 		case "name":
 			cfg.Name = value
 		case "user_color":
@@ -287,6 +290,8 @@ cursor_blinking = true
 
 # Control the footer containing keyboard hints and clickable controls.
 show_keyboard_shortcuts = true
+# Show scrollbars in chat and menus; wheel and keyboard scrolling remain available.
+show_scrollbars = true
 
 # Control background ChatFX simulation while a menu is open. Effect durations continue to elapse.
 pause_fx_in_menus = true
@@ -376,6 +381,7 @@ func themeConfigFileValues(theme Theme) []configFileEntry {
 
 func configFileValues(cfg Config) []configFileEntry {
 	entries := []configFileEntry{
+		{key:"show_scrollbars",value:strconv.FormatBool(!cfg.HideScrollbars)},
 		{key:"pause_fx_in_menus",value:strconv.FormatBool(!cfg.KeepFXRunningInMenus)},
 		{key:"show_keyboard_shortcuts",value:strconv.FormatBool(!cfg.HideKeyboardShortcuts)},
 		{key:"cursor_blinking",value:strconv.FormatBool(!cfg.DisableCursorBlink)},

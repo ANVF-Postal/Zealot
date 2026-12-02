@@ -75,6 +75,7 @@ func (m *model) optionsRows() []optionsRow {
 			{label:"Lines per scroll",value:fmt.Sprintf("[-] %d [+]",d.scrollLines()),change:func(n int){d.LinesPerScroll=min(99,max(1,d.scrollLines()+n))}},
 			{},
 			{label:"Show keyboard shortcuts",value:optionsToggle(!d.HideKeyboardShortcuts),change:func(_ int){d.HideKeyboardShortcuts=!d.HideKeyboardShortcuts}},
+			{label:"Show scrollbars",value:optionsToggle(!d.HideScrollbars),change:func(_ int){d.HideScrollbars=!d.HideScrollbars}},
 			{},
 			{label:"Compact mode",value:optionsCompactLabel(*d),change:func(n int){modes:=[]string{"on","off","resize"};i:=2;for j,v:=range modes{if v==d.compactModeValue(){i=j}};d.CompactMode=modes[(i+n+3)%3]}},
 			{label:"Hide compact timestamps",value:optionsToggle(d.HideCompactTimestamps),change:func(_ int){d.HideCompactTimestamps=!d.HideCompactTimestamps}},
@@ -91,8 +92,9 @@ func (m *model) optionsRows() []optionsRow {
 			{label:"Offset minutes",value:fmt.Sprintf("[-] %s%02d [+]",sign,offset%60),change:func(n int){d.TimeOffsetMinutes=min(1439,max(-1439,d.TimeOffsetMinutes+n))}},
 			{},
 			{label:"Highlight mentions",value:optionsToggle(!d.DisableMentionHighlight),change:func(_ int){d.DisableMentionHighlight=!d.DisableMentionHighlight}},
-			{label:"Suppress rainbow colors",value:optionsToggle(d.SuppressRainbow),change:func(_ int){d.SuppressRainbow=!d.SuppressRainbow}},
 			{label:"Highlight hovered messages",value:optionsToggle(!d.DisableHoverHighlight),change:func(_ int){d.DisableHoverHighlight=!d.DisableHoverHighlight}},
+			{},
+			{label:"Suppress rainbow colors",value:optionsToggle(d.SuppressRainbow),change:func(_ int){d.SuppressRainbow=!d.SuppressRainbow}},
 			{label:"Monochrome names",value:optionsToggle(d.MonochromeNames),change:func(_ int){d.MonochromeNames=!d.MonochromeNames}},
 			{},
 			{label:"Confirm Quit click",value:optionsToggle(!d.QuitWithoutConfirm),change:func(_ int){d.QuitWithoutConfirm=!d.QuitWithoutConfirm}},
@@ -105,8 +107,9 @@ func (m *model) optionsRows() []optionsRow {
 			{label:"Only adapt for /long",value:optionsToggle(d.AdaptOnlyLong),change:func(_ int){d.AdaptOnlyLong=!d.AdaptOnlyLong}},
 			{},
 			{label:"Confirm sending /long",value:optionsToggle(d.ConfirmLongSend),change:func(_ int){d.ConfirmLongSend=!d.ConfirmLongSend}},
-			{label:"Cursor blinking",value:optionsToggle(!d.DisableCursorBlink),change:func(_ int){d.DisableCursorBlink=!d.DisableCursorBlink}},
 			{label:"/long Shift + Enter send",value:optionsToggle(d.LongShiftEnterSend),change:func(_ int){d.LongShiftEnterSend=!d.LongShiftEnterSend}},
+			{},
+			{label:"Cursor blinking",value:optionsToggle(!d.DisableCursorBlink),change:func(_ int){d.DisableCursorBlink=!d.DisableCursorBlink}},
 		}
 	case 3:
 		rows = []optionsRow{{label:"Enable ChatFX",value:optionsToggle(!d.FXDisabled),change:func(_ int){d.FXDisabled=!d.FXDisabled}},{label:"Pause effects in menus",value:optionsToggle(!d.KeepFXRunningInMenus),change:func(_ int){d.KeepFXRunningInMenus=!d.KeepFXRunningInMenus}},{label:"Suppress launch messages",value:optionsToggle(d.FXSuppressLaunchMessages),change:func(_ int){d.FXSuppressLaunchMessages=!d.FXSuppressLaunchMessages}},{label:"Animation FPS",value:fmt.Sprintf("[-] %d [+]",d.FXFPS),change:func(n int){d.FXFPS=min(chatFXMaxFPS,max(1,d.FXFPS+n))}}}
@@ -141,6 +144,7 @@ func (m *model) optionsActions() []optionsRow {
 		d.ConfirmLongSend=false
 		d.DisableCursorBlink=false
 		d.HideKeyboardShortcuts=false
+		d.HideScrollbars=false
 		d.KeepFXRunningInMenus=false
 		d.FXDisabled=false
 		d.FXSuppressLaunchMessages=false
@@ -180,6 +184,10 @@ func (m *model) applyOptionsConfig(d Config){
 	m.fxTickPending=false
 	if !m.terminalEnabled(){m.terminalClearReveals()}
 	m.resizeInput()
+	if m.longReader!=nil{m.prepareLongReader()}
+	m.commandsRowsCache=nil
+	m.clampUsersScroll()
+	m.clampThemeDetailsScroll()
 	m.rebuildMessageCache()
 	m.clampScroll()
 	m.clampSplashScroll()
@@ -273,7 +281,7 @@ func (m *model) optionsClick(x,y int) {
 	}
 	if y>=4+m.optionsVisibleRows(){return}
 	m.clampOptionsScroll()
-	if x==left+right {
+	if !m.cfg.HideScrollbars && x==left+right {
 		visible:=m.optionsVisibleRows()
 		if len(rows)>visible {top,thumb,track:=scrollbarGeometry(len(rows),visible,visible,m.optionsScroll);pos:=y-4;if pos<top || pos>=top+thumb{m.optionsScroll=scrollbarScrollForThumb(pos-thumb/2,len(rows),visible,track,thumb);m.clampOptionsScroll()}}
 		return
@@ -284,7 +292,7 @@ func (m *model) optionsClick(x,y int) {
 	m.optionsRowSelected=true
 	m.optionsStatus=""
 	row:=rows[i]
-	_,value,start:=optionsRowLayout(row,max(0,right-1))
+	_,value,start:=optionsRowLayout(row,max(0,right-m.scrollbarColumns()))
 	pos:=x-left-1
 	if value!=row.value || pos<start || pos>=start+lipgloss.Width(value){return}
 	if row.action!=nil {row.action();return}
@@ -335,7 +343,7 @@ func (m model) renderOptionsBrowser() string {
 		line:=""
 		if i<len(rows){
 			row:=rows[i]
-			width:=max(0,right-1)
+			width:=max(0,right-m.scrollbarColumns())
 			label,value,start:=optionsRowLayout(row,width)
 			style:=normal
 			if m.optionsRowSelected && i==m.optionsSelected {style=style.Background(lipgloss.Color(m.cfg.Theme.MentionBackgroundColor))}
@@ -345,7 +353,7 @@ func (m model) renderOptionsBrowser() string {
 		}
 		glyph:="│"
 		if len(rows)>visible && j<track && j>=top && j<top+thumb {glyph="█"}
-		r=append(r,fitThemeRowWithBackground(line,max(0,right-1),bg)+border.Render(glyph))
+		r=append(r,fitThemeRowWithBackground(line,max(0,right-m.scrollbarColumns()),bg)+m.renderScrollbarGlyph(border,glyph))
 	}
 	if height>=5 {
 		r=fitThemeRows(r,height-3,right,bg)
@@ -428,6 +436,7 @@ func optionsHelp(label string) settingHelp {
 	case "Highlight hovered messages":return settingHelp{"Control pointer-driven message highlighting.","Control pointer-driven message highlighting.\n\nOn: Highlight messages under the mouse.\n\nOff: Keep ordinary message colors while hovering; links and clicks still work."}
 	case "Confirm sending /long":return settingHelp{"Require confirmation when clicking Send for a long message.","Require confirmation when clicking Send for a long message.\n\nOn: The Send button becomes [Sure?] until clicked again.\n\nOff: Clicking Send sends immediately. Keyboard sending is unchanged."}
 	case "Cursor blinking":return settingHelp{"Control the composer cursor animation.","Control the composer cursor animation.\n\nOn: Blink while editing text.\n\nOff: Keep the cursor static."}
+	case "Show scrollbars":return settingHelp{"Show or hide scrollbars.","Control scrollbar visibility across chat and menus.\n\nOn: Display scrollbars and enable their mouse controls.\n\nOff: Reclaim their columns for content. Wheel and keyboard scrolling still work."}
 	case "Show keyboard shortcuts":return settingHelp{"Control the footer containing keyboard hints and clickable controls.","Control the footer containing keyboard hints and clickable controls.\n\nOn: Show the footer when space permits.\n\nOff: Hide the footer and reclaim one row. Keyboard shortcuts still work."}
 	case "Pause effects in menus":return settingHelp{"Control background ChatFX simulation while a menu is open. Effect durations continue to elapse.","Control background ChatFX simulation while a menu is open. Effect durations continue to elapse.\n\nOn: Pause unseen particle simulation to save resources.\n\nOff: Continue simulation behind menus."}
 	case "Enable ChatFX": return settingHelp{"Enable local visual effects.","Control visual effects on your client. Other users' preferences are unaffected.\n\nOn: Display locally allowed ChatFX effects.\n\nOff: Disable local ChatFX animations."}
@@ -458,7 +467,7 @@ func (m *model) optionsRightClick(x,y int) {
 	if x<=left || x>left+right{return}
 	if m.optionsEditField!=""{return}
 	if m.optionsHelpTitle!="" {if y>=2 && y<2+m.messageHeight(){m.closeOptionsHelp()};return}
-	if x==left+right || y<4 || y>=4+m.optionsVisibleRows(){return}
+	if (!m.cfg.HideScrollbars && x==left+right) || y<4 || y>=4+m.optionsVisibleRows(){return}
 	m.clampOptionsScroll()
 	m.openOptionsHelp(y-4+m.optionsScroll)
 }
@@ -475,7 +484,7 @@ func (m model) optionsHelpLines() []string {
 	var lines []string
 	for _,paragraph:=range strings.Split(optionsHelp(m.optionsHelpTitle).detail,"\n"){
 		if paragraph==""{lines=append(lines,"");continue}
-		lines=append(lines,wrapText(paragraph,max(1,right-1))...)
+		lines=append(lines,wrapText(paragraph,max(1,right-m.scrollbarColumns()))...)
 	}
 	return lines
 }
@@ -505,7 +514,7 @@ func (m model) renderOptionsHelpRows(width,height int) []string {
 		if i:=j+scroll;i<len(lines){line=m.renderOptionsHelpLine(lines[i],normal)}
 		glyph:="│"
 		if len(lines)>visible && j<track && j>=top && j<top+thumb{glyph="█"}
-		rows=append(rows,fitThemeRowWithBackground(line,max(0,width-1),bg)+border.Render(glyph))
+		rows=append(rows,fitThemeRowWithBackground(line,max(0,width-m.scrollbarColumns()),bg)+m.renderScrollbarGlyph(border,glyph))
 	}
 	return rows
 }

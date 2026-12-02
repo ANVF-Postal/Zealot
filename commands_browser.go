@@ -331,16 +331,16 @@ func (m model) renderCommandsBrowser() string {
 	}
 	rows := []string{padANSIToWidth(tabRim,width,fill)+railStyle.Render("^")}
 	if height > 1 {
-		rows=append(rows,padANSIToWidth(tabFace,width,fill)+railStyle.Render(railAt(0,false)))
+		rows=append(rows,padANSIToWidth(tabFace,width,fill)+m.renderScrollbarGlyph(railStyle,railAt(0,false)))
 	}
 	if height > 2 {
-		rows=append(rows,padANSIToWidth(accent.Render(" "+strings.Repeat("─",max(0,width-1))),width,fill)+railStyle.Render(railAt(1,false)))
+		rows=append(rows,padANSIToWidth(accent.Render(" "+strings.Repeat("─",max(0,width-1))),width,fill)+m.renderScrollbarGlyph(railStyle,railAt(1,false)))
 	}
 	visible := max(0,height-len(rows))
 	for i:=0; i<visible; i++ {
 		line := ""
 		if index := m.commandsScroll+i; index < len(content) { line=content[index] }
-		rows=append(rows,padANSIToWidth(line,width,fill)+railStyle.Render(railAt(i+2,i==visible-1)))
+		rows=append(rows,padANSIToWidth(line,width,fill)+m.renderScrollbarGlyph(railStyle,railAt(i+2,i==visible-1)))
 	}
 	return m.chatBorderStyle().Width(m.width).Height(m.messageHeight()).Render(strings.Join(rows,"\n"))
 }
