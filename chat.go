@@ -26,6 +26,7 @@ func (m model) renderMessageLines() []string {
  // or constructing terminal row strings. It is used for off-screen messages
  // so scroll geometry remains accurate while rendering stays viewport-bound.
 func (m model) renderPacketLineCount(msg Packet, width int) int {
+	if m.hidesFXLaunchNotice(msg){return 0}
     count:=m.renderPacketLineCountBase(msg,width)
     if m.terminalCursorNeedsWrap(msg,width) {count++}
     return count
@@ -323,6 +324,7 @@ func trimANSIEndPadding(line string) string {
 }
 
 func (m model) renderPacketLines(msg Packet, width int) []string {
+	if m.hidesFXLaunchNotice(msg){return nil}
     lines:=m.renderPacketLinesBase(msg,width)
     if m.terminalCursorNeedsWrap(msg,width) {
         fill:=lipgloss.NewStyle().Background(lipgloss.Color(m.cfg.Theme.Background))
@@ -509,6 +511,7 @@ func renderSpoilerBodyAt(part string, spoiler bool, mentions []string, bodyStyle
 }
 
 func (m model) renderPacketBaseLines(msg Packet, width int) []string {
+	if m.hidesFXLaunchNotice(msg){return nil}
 	original := msg
 	msg = m.displayedMessage(msg)
 	// The final interior column is reserved for the permanent scrollbar.

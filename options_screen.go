@@ -102,7 +102,7 @@ func (m *model) optionsRows() []optionsRow {
 			{label:"/long Shift + Enter send",value:optionsToggle(d.LongShiftEnterSend),change:func(_ int){d.LongShiftEnterSend=!d.LongShiftEnterSend}},
 		}
 	case 3:
-		rows = []optionsRow{{label:"Enable ChatFX",value:optionsToggle(!d.FXDisabled),change:func(_ int){d.FXDisabled=!d.FXDisabled}},{label:"Animation FPS",value:fmt.Sprintf("[-] %d [+]",d.FXFPS),change:func(n int){d.FXFPS=min(chatFXMaxFPS,max(1,d.FXFPS+n))}}}
+		rows = []optionsRow{{label:"Enable ChatFX",value:optionsToggle(!d.FXDisabled),change:func(_ int){d.FXDisabled=!d.FXDisabled}},{label:"Suppress launch messages",value:optionsToggle(d.FXSuppressLaunchMessages),change:func(_ int){d.FXSuppressLaunchMessages=!d.FXSuppressLaunchMessages}},{label:"Animation FPS",value:fmt.Sprintf("[-] %d [+]",d.FXFPS),change:func(n int){d.FXFPS=min(chatFXMaxFPS,max(1,d.FXFPS+n))}}}
 		for _,name:=range optionsEffects {bit:=optionsEffectBit(name);value:="[x]";if d.FXBlocked&bit!=0{value="[ ]"};rows=append(rows,optionsRow{label:name,value:value,change:func(_ int){d.FXBlocked^=bit}})}
 	case 4:
 		rows = []optionsRow{{label:"Mouse support",value:optionsToggle(!d.DisableMouse),change:func(_ int){d.DisableMouse=!d.DisableMouse}},{},{label:"Configuration path", value:configPath()}}
@@ -130,6 +130,7 @@ func (m *model) optionsActions() []optionsRow {
 		d.HideCompactTimestamps=false
 		d.DisableMouse=false
 		d.FXDisabled=false
+		d.FXSuppressLaunchMessages=false
 		d.FXFPS=chatFXDefaultFPS
 		d.FXBlocked=0
 		d.InputHeight=defaults.InputHeight
@@ -402,6 +403,7 @@ func optionsHelp(label string) settingHelp {
 	case "Input height": return settingHelp{"Minimum composer rows (1–8).","Sets the minimum number of visible text rows in the message composer, subject to available terminal space."}
 	case "Adaptive height": return settingHelp{"Grow the composer while typing.","Control whether the message composer grows as you type. Growth is limited by the maximum height and available terminal space.\n\nOn: Allow the composer to expand, subject to Only adapt for /long.\n\nOff: Keep the configured input height, shrinking if necessary to preserve chat space."}
 	case "Maximum height (%)": return settingHelp{"Limit adaptive composer height.","Sets the maximum percentage of terminal height available to the adaptive composer. Has no effect when adaptive height is off."}
+	case "Suppress launch messages":return settingHelp{"Hide ChatFX launch notices.","Controls whether ChatFX launch announcements appear in your local chat history. Effects themselves, stop notices and other system messages are unaffected.\n\nOn: Hide launch notices, including local effects.\n\nOff: Show all retained launch notices, including those previously hidden."}
 	case "Enable ChatFX": return settingHelp{"Enable local visual effects.","Control visual effects on your client. Other users' preferences are unaffected.\n\nOn: Display locally allowed ChatFX effects.\n\nOff: Disable local ChatFX animations."}
 	case "Animation FPS": return settingHelp{"Set animation frame rate (1–60).","Adjusts the target rendering frame rate. Lower rates can reduce terminal redraw load; some effects have their own scheduling behavior."}
 	case "Configuration path": return settingHelp{"Location of your TOML file.","Shows the path to the configuration file used by this client. Settings are persisted there when saved."}

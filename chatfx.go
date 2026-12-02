@@ -71,7 +71,7 @@ func (m *model) chatFXCommand(command string, fields []string) {
 				m.fxTerminalMuted=false
 				m.terminalLocalUntil=terminalForever
 				if seconds>0 {m.terminalLocalUntil=time.Now().Add(time.Duration(seconds)*time.Second)}
-				m.chatFXNotice(formatChatFXLaunch("You","terminal",seconds)+" (local)")
+				m.chatFXLaunchNotice(formatChatFXLaunch("You","terminal",seconds)+" (local)")
 			}
 		} else if m.client!=nil && m.connected {
 			typ:="fx_terminal_start"
@@ -148,7 +148,7 @@ func (m *model) chatFXCommand(command string, fields []string) {
 			m.fxLocalOverride = true
 			m.fxRoomMuted=false
 			m.resetChatFXSimulation()
-			m.chatFXNotice(formatChatFXLaunch("You",name,seconds)+" (local)")
+			m.chatFXLaunchNotice(formatChatFXLaunch("You",name,seconds)+" (local)")
 		} else if m.client != nil && m.connected {
 			_ = m.client.send(Packet{Type:"fx_start", Room:m.room, FX:name, FXSeconds:seconds})
 		}
@@ -425,4 +425,29 @@ func formatChatFXLaunch(actor,name string, seconds int) string {
 	message:=actor+" launched "+name+"!"
 	if seconds>0 {message+=fmt.Sprintf(" (%ds)",seconds)}
 	return message
+}
+
+func (m *model) chatFXLaunchNotice(text string){
+	m.appendMessage(Packet{Type:"system",Text:text,Time:time.Now().UTC(),FXLaunchNotice:true})
+}
+
+// Older daemons sent untagged system packets. Match only the exact legacy
+// launch format, including optional duration and local suffix.
+func isChatFXLaunchNotice(p Packet) bool{
+	if p.Type!="system"{return false}
+	if p.FXLaunchNotice{return true}
+	text:=strings.TrimSuffix(p.Text," (local)")
+	i:=strings.LastIndex(text," launched ")
+	if i<=0{return false}
+	tail:=text[i+len(" launched "):]
+	name,suffix,ok:=strings.Cut(tail,"!")
+	if !ok || optionsEffectBit(name)==0{return false}
+	if suffix==""{return true}
+	if !strings.HasPrefix(suffix," (") || !strings.HasSuffix(suffix,"s)"){return false}
+	seconds,err:=strconv.Atoi(suffix[2:len(suffix)-2])
+	return err==nil && seconds>0 && seconds<=chatFXMaxSeconds && suffix==fmt.Sprintf(" (%ds)",seconds)
+}
+
+func (m model) hidesFXLaunchNotice(p Packet) bool{
+	return m.cfg.FXSuppressLaunchMessages && isChatFXLaunchNotice(p)
 }

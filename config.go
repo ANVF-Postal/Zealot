@@ -46,6 +46,7 @@ type Config struct {
 	HideCompactTimestamps bool
 	DisableMouse bool
 	FXDisabled bool
+	FXSuppressLaunchMessages bool
 	FXFPS int
 	FXBlocked uint16
 	InputHeight      int
@@ -195,6 +196,8 @@ func loadConfig() (Config, error) {
 			if v,err:=strconv.Atoi(value);err==nil{cfg.ZealotLogo=min(max(0,v),len(splashLogos)-1)}
 		case "random_splash_logo":
 			if v,err:=strconv.ParseBool(value);err==nil {cfg.FixedSplashLogo=!v}
+		case "chatfx_suppress_launch_messages":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.FXSuppressLaunchMessages=v}
 		case "chatfx_enabled":
 			if v,err:=strconv.ParseBool(value);err==nil {cfg.FXDisabled=!v}
 		case "chatfx_fps":
@@ -284,6 +287,8 @@ compact_hide_timestamps = false
 mouse_support = true
 # Display ChatFX animations locally.
 chatfx_enabled = true
+# Hide ChatFX launch notices locally without disabling animations.
+chatfx_suppress_launch_messages = false
 # Target ChatFX rendering frames per second.
 chatfx_fps = 15
 # Comma-separated list of locally blocked ChatFX effects.
@@ -349,6 +354,7 @@ func configFileValues(cfg Config) []configFileEntry {
 		{key:"compact_hide_timestamps",value:strconv.FormatBool(cfg.HideCompactTimestamps)},
 		{key:"mouse_support",value:strconv.FormatBool(!cfg.DisableMouse)},
 		{key:"chatfx_enabled",value:strconv.FormatBool(!cfg.FXDisabled)},
+		{key:"chatfx_suppress_launch_messages",value:strconv.FormatBool(cfg.FXSuppressLaunchMessages)},
 		{key:"chatfx_fps",value:strconv.Itoa(cfg.FXFPS)},
 		{key:"chatfx_blocked",value:strconv.Quote(optionsBlockedEffects(cfg.FXBlocked))},
 		{key: "input_height", value: strconv.Itoa(cfg.InputHeight)},

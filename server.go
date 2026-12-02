@@ -123,7 +123,16 @@ func (s *server) systemMessage(
 	roomName string,
 	text string,
 ) {
+	s.sendSystemMessage(roomName,text,false)
+}
+
+func (s *server) chatFXLaunchMessage(roomName,actor,effect string,seconds int){
+	s.sendSystemMessage(roomName,formatChatFXLaunch(actor,effect,seconds),true)
+}
+
+func (s *server) sendSystemMessage(roomName,text string,launch bool){
 	packet := Packet{
+		FXLaunchNotice:launch,
 		ID:   nextMessageID(),
 		Type: "system",
 		Room: roomName,
@@ -344,7 +353,7 @@ func (s *server) handle(conn net.Conn) {
 			if current:=s.rooms[roomName];current!=nil {current.terminalUntil=until}
 			s.mu.Unlock()
 			s.broadcast(roomName,Packet{Type:"fx_terminal_state",Room:roomName,FXUntil:until})
-			s.systemMessage(roomName,formatChatFXLaunch(client.user.Name,"terminal",packet.FXSeconds))
+			s.chatFXLaunchMessage(roomName,client.user.Name,"terminal",packet.FXSeconds)
 		case "fx_terminal_stop":
 			s.mu.Lock()
 			if current:=s.rooms[roomName];current!=nil {current.terminalUntil=time.Time{}}
@@ -370,7 +379,7 @@ func (s *server) handle(conn net.Conn) {
 			}
 			s.mu.Unlock()
 			s.broadcast(roomName, Packet{Type:"fx_state", Room:roomName, FX:packet.FX, FXUntil:until})
-			s.systemMessage(roomName, formatChatFXLaunch(client.user.Name,packet.FX,seconds))
+			s.chatFXLaunchMessage(roomName,client.user.Name,packet.FX,seconds)
 		case "fx_stop":
 			s.mu.Lock()
 			hadTerminal:=false

@@ -839,12 +839,12 @@ func (m *model) appendMessages(packets []Packet) {
 }
 
 func (m *model) appendCachedMessageRows(packet Packet) int {
-	lineCount := max(1, m.renderPacketLineCount(packet, m.width))
+	lineCount := m.renderPacketLineCount(packet, m.width)
 	start := len(m.renderedLines)
 	m.renderedLines = append(m.renderedLines, make([]string, lineCount)...)
 	rows := messageRowRange{Start: start, End: start + lineCount}
 	m.messageRowRanges = append(m.messageRowRanges, rows)
-	if packet.ID != "" {
+	if packet.ID != "" && lineCount>0 {
 		if m.messageRowsByID == nil {
 			m.messageRowsByID = make(map[string]messageRowRange)
 		}
@@ -866,9 +866,7 @@ func (m *model) resizeCachedMessageRows(index, newCount int) int {
 	if index < 0 || index >= len(m.messageRowRanges) {
 		return 0
 	}
-	if newCount < 1 {
-		newCount = 1
-	}
+	if newCount < 0 {newCount=0}
 	oldRows := m.messageRowRanges[index]
 	messageID := m.messages[index].ID
 	// A message can change its reply markers without changing its height.
@@ -895,7 +893,7 @@ func (m *model) resizeCachedMessageRows(index, newCount int) int {
 			m.messageRowsByID[id] = rows
 		}
 	}
-	m.messageRowsByID[messageID] = m.messageRowRanges[index]
+	if messageID!="" && newCount>0 {m.messageRowsByID[messageID] = m.messageRowRanges[index]}else{delete(m.messageRowsByID,messageID)}
 	m.renderWindowValid = false
 	return delta
 }
@@ -909,7 +907,7 @@ func (m *model) replaceCachedMessageRows(messageID string) (int, bool) {
 		return 0, false
 	}
 	index := sort.Search(len(m.messageRowRanges), func(i int) bool {
-		return m.messageRowRanges[i].Start >= rows.Start
+		return m.messageRowRanges[i].End > rows.Start
 	})
 	if index >= len(m.messageRowRanges) || m.messages[index].ID != messageID {
 		return 0, false
@@ -947,11 +945,11 @@ func (m *model) rebuildMessageCache() {
 	rowRanges := make([]messageRowRange, len(m.messages))
 	for index, message := range m.messages {
 		start := len(lines)
-		lineCount := max(1, m.renderPacketLineCount(message, m.width))
+		lineCount := m.renderPacketLineCount(message, m.width)
 		lines = append(lines, make([]string, lineCount)...)
 		rows := messageRowRange{Start: start, End: len(lines)}
 		rowRanges[index] = rows
-		if message.ID != "" {
+		if message.ID != "" && lineCount>0 {
 			messageRows[message.ID] = rows
 		}
 	}

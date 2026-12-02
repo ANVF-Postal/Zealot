@@ -311,7 +311,7 @@ func (m model) messageAtRow(row int) (Packet, messageRowRange, bool) {
 
 	start := 0
 	for _, packet := range m.messages {
-		end := start + max(1, m.renderPacketLineCount(packet, m.width))
+		end := start + m.renderPacketLineCount(packet, m.width)
 		rows := messageRowRange{Start: start, End: end}
 		if row >= start && row < end {
 			return packet, rows, true

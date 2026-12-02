@@ -129,6 +129,7 @@ func (m model) terminalEnabled() bool {
 // Cursor wrapping is determined from the fully rendered message, not the
 // final rune alone. This handles compact layouts and viewport resizing.
 func (m model) terminalCursorNeedsWrap(packet Packet,width int) bool {
+	if m.hidesFXLaunchNotice(packet){return false}
     if !m.terminalEnabled() || len(m.terminalReveals)==0 {return false}
     latest:=m.terminalLatestMessage()
     if latest<0 || latest>=len(m.messages) || width<1 {return false}
@@ -173,6 +174,7 @@ func (m *model) terminalClearReveals() {
 }
 
 func (m *model) terminalTrackMessage(packet Packet) {
+	if m.hidesFXLaunchNotice(packet){return}
     if !m.terminalEnabled() {return}
     // Type newly arrived chat, actions and system messages, but not old
     // history, rich interactive artwork, polls, or command/result UI.
