@@ -187,6 +187,12 @@ type model struct {
 	status             string
 	notificationsReady bool
 
+	longSendConfirm bool
+	longSendConfirmDraft string
+	longSendConfirmGeneration int
+	unreadBelow bool
+	unreadFlashPhase int
+	unreadFlashGeneration int
 	quitConfirm           bool
 	quitConfirmGeneration int
 	sendFeedback           bool
@@ -346,6 +352,7 @@ func readPacket(
 // -----------------------------------------------------------------------------
 
 func (m *model) startCursorBlink() tea.Cmd {
+	if m.cfg.DisableCursorBlink{return nil}
 	if m.input.Value() == "" {
 		return nil
 	}

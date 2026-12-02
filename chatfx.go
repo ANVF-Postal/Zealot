@@ -288,7 +288,7 @@ func (m *model) ensureChatFXTick() tea.Cmd {
 	generation := m.fxTickGeneration
 	interval := m.chatFXFrameInterval()
 	// Alternate panels never need full-rate ChatFX repaints.
-	if !m.chatFXVisible() { interval = time.Second }
+	if !m.chatFXVisible() && !m.cfg.KeepFXRunningInMenus { interval = time.Second }
 	return tea.Tick(interval, func(t time.Time) tea.Msg {
 		return chatFXTickMsg{generation: generation, at: t}
 	})
@@ -370,7 +370,7 @@ func (m *model) advanceChatFX(msg chatFXTickMsg) tea.Cmd {
 		m.fxLastTick = time.Time{}
 		return nil
 	}
-	if m.chatFXVisible() {
+	if m.chatFXVisible() || m.cfg.KeepFXRunningInMenus {
 		m.advanceChatFXClock(msg.at)
 		m.fxFrame++
 	} else {

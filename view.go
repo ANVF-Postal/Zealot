@@ -231,7 +231,9 @@ func (m model) View() tea.View {
 		case i == 0:
 			scrollbarRows[i] = scrollbarStyle.Render("^")
 		case i == chatHeight:
-			scrollbarRows[i] = scrollbarStyle.Render("v")
+			style:=scrollbarStyle
+			if m.unreadBelow && m.scroll>0 && m.unreadFlashPhase%2==0{style=style.Foreground(lipgloss.Color(m.cfg.Theme.AccentColor)).Bold(true)}
+			scrollbarRows[i] = style.Render("v")
 		default:
 			trackPosition := i-1
 			glyph := "│"
@@ -583,6 +585,7 @@ func (m model) renderStatusBar(usersOpen, splashOpen bool) (string, footerTarget
 	sendPrefix := "Enter: "
 	if !m.themesOpen && m.longSendUsesShiftEnter(){sendPrefix="Shift+Enter: "}
 	sendText := "[Send]"
+	if m.longSendConfirm && m.longSendConfirmDraft==m.input.Value() && m.cfg.ConfirmLongSend && m.longComposerDraft(){sendText="[Sure?]"}
 	quitWidth := lipgloss.Width(quitText)
 	applyWidth := 0
 	if includeApply {

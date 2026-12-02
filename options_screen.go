@@ -74,6 +74,8 @@ func (m *model) optionsRows() []optionsRow {
 			{},
 			{label:"Lines per scroll",value:fmt.Sprintf("[-] %d [+]",d.scrollLines()),change:func(n int){d.LinesPerScroll=min(99,max(1,d.scrollLines()+n))}},
 			{},
+			{label:"Show keyboard shortcuts",value:optionsToggle(!d.HideKeyboardShortcuts),change:func(_ int){d.HideKeyboardShortcuts=!d.HideKeyboardShortcuts}},
+			{},
 			{label:"Compact mode",value:optionsCompactLabel(*d),change:func(n int){modes:=[]string{"on","off","resize"};i:=2;for j,v:=range modes{if v==d.compactModeValue(){i=j}};d.CompactMode=modes[(i+n+3)%3]}},
 			{label:"Hide compact timestamps",value:optionsToggle(d.HideCompactTimestamps),change:func(_ int){d.HideCompactTimestamps=!d.HideCompactTimestamps}},
 		}
@@ -89,6 +91,8 @@ func (m *model) optionsRows() []optionsRow {
 			{label:"Offset minutes",value:fmt.Sprintf("[-] %s%02d [+]",sign,offset%60),change:func(n int){d.TimeOffsetMinutes=min(1439,max(-1439,d.TimeOffsetMinutes+n))}},
 			{},
 			{label:"Highlight mentions",value:optionsToggle(!d.DisableMentionHighlight),change:func(_ int){d.DisableMentionHighlight=!d.DisableMentionHighlight}},
+			{label:"Suppress rainbow colors",value:optionsToggle(d.SuppressRainbow),change:func(_ int){d.SuppressRainbow=!d.SuppressRainbow}},
+			{label:"Highlight hovered messages",value:optionsToggle(!d.DisableHoverHighlight),change:func(_ int){d.DisableHoverHighlight=!d.DisableHoverHighlight}},
 			{label:"Monochrome names",value:optionsToggle(d.MonochromeNames),change:func(_ int){d.MonochromeNames=!d.MonochromeNames}},
 			{},
 			{label:"Confirm Quit click",value:optionsToggle(!d.QuitWithoutConfirm),change:func(_ int){d.QuitWithoutConfirm=!d.QuitWithoutConfirm}},
@@ -100,10 +104,12 @@ func (m *model) optionsRows() []optionsRow {
 			{label:"Maximum height (%)", value:fmt.Sprintf("[-] %d [+]",d.HeightMaxPercent), change:func(n int){if d.AdaptiveHeight {d.HeightMaxPercent=min(100,max(1,d.HeightMaxPercent+n))}}},
 			{label:"Only adapt for /long",value:optionsToggle(d.AdaptOnlyLong),change:func(_ int){d.AdaptOnlyLong=!d.AdaptOnlyLong}},
 			{},
+			{label:"Confirm sending /long",value:optionsToggle(d.ConfirmLongSend),change:func(_ int){d.ConfirmLongSend=!d.ConfirmLongSend}},
+			{label:"Cursor blinking",value:optionsToggle(!d.DisableCursorBlink),change:func(_ int){d.DisableCursorBlink=!d.DisableCursorBlink}},
 			{label:"/long Shift + Enter send",value:optionsToggle(d.LongShiftEnterSend),change:func(_ int){d.LongShiftEnterSend=!d.LongShiftEnterSend}},
 		}
 	case 3:
-		rows = []optionsRow{{label:"Enable ChatFX",value:optionsToggle(!d.FXDisabled),change:func(_ int){d.FXDisabled=!d.FXDisabled}},{label:"Suppress launch messages",value:optionsToggle(d.FXSuppressLaunchMessages),change:func(_ int){d.FXSuppressLaunchMessages=!d.FXSuppressLaunchMessages}},{label:"Animation FPS",value:fmt.Sprintf("[-] %d [+]",d.FXFPS),change:func(n int){d.FXFPS=min(chatFXMaxFPS,max(1,d.FXFPS+n))}}}
+		rows = []optionsRow{{label:"Enable ChatFX",value:optionsToggle(!d.FXDisabled),change:func(_ int){d.FXDisabled=!d.FXDisabled}},{label:"Pause effects in menus",value:optionsToggle(!d.KeepFXRunningInMenus),change:func(_ int){d.KeepFXRunningInMenus=!d.KeepFXRunningInMenus}},{label:"Suppress launch messages",value:optionsToggle(d.FXSuppressLaunchMessages),change:func(_ int){d.FXSuppressLaunchMessages=!d.FXSuppressLaunchMessages}},{label:"Animation FPS",value:fmt.Sprintf("[-] %d [+]",d.FXFPS),change:func(n int){d.FXFPS=min(chatFXMaxFPS,max(1,d.FXFPS+n))}}}
 		for _,name:=range optionsEffects {bit:=optionsEffectBit(name);value:="[x]";if d.FXBlocked&bit!=0{value="[ ]"};rows=append(rows,optionsRow{label:name,value:value,change:func(_ int){d.FXBlocked^=bit}})}
 	case 4:
 		rows = []optionsRow{{label:"Mouse support",value:optionsToggle(!d.DisableMouse),change:func(_ int){d.DisableMouse=!d.DisableMouse}},{},{label:"Configuration path", value:configPath()},{label:"Reload configuration",value:"[Reload]",action:m.reloadOptionsConfig}}
@@ -130,6 +136,12 @@ func (m *model) optionsActions() []optionsRow {
 		d.CompactMode=defaults.CompactMode
 		d.HideCompactTimestamps=false
 		d.DisableMouse=false
+		d.SuppressRainbow=false
+		d.DisableHoverHighlight=false
+		d.ConfirmLongSend=false
+		d.DisableCursorBlink=false
+		d.HideKeyboardShortcuts=false
+		d.KeepFXRunningInMenus=false
 		d.FXDisabled=false
 		d.FXSuppressLaunchMessages=false
 		d.FXFPS=chatFXDefaultFPS
@@ -157,6 +169,7 @@ func (m *model) saveOptions() {
 func (m *model) applyOptionsConfig(d Config){
 	oldConfig:=m.cfg
 	m.cfg=d
+	if d.DisableCursorBlink{styles:=m.input.Styles();styles.Cursor.Blink=false;m.input.SetStyles(styles)}
 	if oldConfig.Theme!=d.Theme{m.refreshThemeStyles()}
 	m.applyOptionsIdentity(oldConfig)
 	if d.FixedSplashLogo{m.splashLogoIndex=d.ZealotLogo}
@@ -411,6 +424,12 @@ func optionsHelp(label string) settingHelp {
 	case "Adaptive height": return settingHelp{"Grow the composer while typing.","Control whether the message composer grows as you type. Growth is limited by the maximum height and available terminal space.\n\nOn: Allow the composer to expand, subject to Only adapt for /long.\n\nOff: Keep the configured input height, shrinking if necessary to preserve chat space."}
 	case "Maximum height (%)": return settingHelp{"Limit adaptive composer height.","Sets the maximum percentage of terminal height available to the adaptive composer. Has no effect when adaptive height is off."}
 	case "Suppress launch messages":return settingHelp{"Hide ChatFX launch notices.","Controls whether ChatFX launch announcements appear in your local chat history. Effects themselves, stop notices and other system messages are unaffected.\n\nOn: Hide launch notices, including local effects.\n\nOff: Show all retained launch notices, including those previously hidden."}
+	case "Suppress rainbow colors":return settingHelp{"Display rainbow messages in normal text colors.","Display rainbow messages in normal text colors.\n\nOn: Suppress rainbow coloring locally.\n\nOff: Display rainbow messages as sent."}
+	case "Highlight hovered messages":return settingHelp{"Control pointer-driven message highlighting.","Control pointer-driven message highlighting.\n\nOn: Highlight messages under the mouse.\n\nOff: Keep ordinary message colors while hovering; links and clicks still work."}
+	case "Confirm sending /long":return settingHelp{"Require confirmation when clicking Send for a long message.","Require confirmation when clicking Send for a long message.\n\nOn: The Send button becomes [Sure?] until clicked again.\n\nOff: Clicking Send sends immediately. Keyboard sending is unchanged."}
+	case "Cursor blinking":return settingHelp{"Control the composer cursor animation.","Control the composer cursor animation.\n\nOn: Blink while editing text.\n\nOff: Keep the cursor static."}
+	case "Show keyboard shortcuts":return settingHelp{"Control the footer containing keyboard hints and clickable controls.","Control the footer containing keyboard hints and clickable controls.\n\nOn: Show the footer when space permits.\n\nOff: Hide the footer and reclaim one row. Keyboard shortcuts still work."}
+	case "Pause effects in menus":return settingHelp{"Control background ChatFX simulation while a menu is open. Effect durations continue to elapse.","Control background ChatFX simulation while a menu is open. Effect durations continue to elapse.\n\nOn: Pause unseen particle simulation to save resources.\n\nOff: Continue simulation behind menus."}
 	case "Enable ChatFX": return settingHelp{"Enable local visual effects.","Control visual effects on your client. Other users' preferences are unaffected.\n\nOn: Display locally allowed ChatFX effects.\n\nOff: Disable local ChatFX animations."}
 	case "Animation FPS": return settingHelp{"Set animation frame rate (1–60).","Adjusts the target rendering frame rate. Lower rates can reduce terminal redraw load; some effects have their own scheduling behavior."}
 	case "Reload configuration":return settingHelp{"Read external configuration changes.","Reload the TOML file from disk and apply its current values immediately, including theme and identity. Unsaved Settings edits must be saved or discarded first. The file is not rewritten; the chat connection and composer draft are preserved."}

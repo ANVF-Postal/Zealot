@@ -101,6 +101,8 @@ func (m model) Update(
 
 	if received, ok := msg.(messageReceivedMsg); ok {
 		packet := Packet(received)
+		var unreadCmd tea.Cmd
+		if m.scroll>0 && (packet.Type=="message" || packet.Type=="whisper_result" || packet.Type=="me") {unreadCmd=m.markUnreadBelow()}
 
 		switch packet.Type {
 
@@ -218,7 +220,7 @@ func (m model) Update(
 
 		next := readPacket(m.client)
 		var commands []tea.Cmd
-		commands = append(commands, next)
+		commands = append(commands, next,unreadCmd)
 		if packet.Type == "users" {
 			if animationCmd := m.startUsersAnimation(); animationCmd != nil {
 				commands = append(commands, animationCmd)
@@ -271,6 +273,8 @@ func (m model) Update(
 		return m, nil
 	}
 
+	if t,ok:=msg.(longSendConfirmTimeout);ok{if t.generation==m.longSendConfirmGeneration{m.longSendConfirm=false};return m,nil}
+	if t,ok:=msg.(unreadFlashTick);ok{if t.generation!=m.unreadFlashGeneration || !m.unreadBelow || m.scroll==0{return m,nil};m.unreadFlashPhase++;if m.unreadFlashPhase<6{return m,unreadFlashCmd(t.generation)};return m,nil}
 	if timeoutMsg, ok := msg.(quitConfirmTimeoutMsg); ok {
 		if timeoutMsg.generation == m.quitConfirmGeneration {
 			m.quitConfirm = false
@@ -397,6 +401,11 @@ func (m model) Update(
 				return m, nil
 			}
 			if targets.hasSend && mouse.X >= targets.sendStart && mouse.X < targets.sendEnd {
+				if m.cfg.ConfirmLongSend && m.longComposerDraft() && (!m.longSendConfirm || m.longSendConfirmDraft!=m.input.Value()){
+					m.longSendConfirm=true;m.longSendConfirmDraft=m.input.Value();m.longSendConfirmGeneration++;g:=m.longSendConfirmGeneration
+					return m,tea.Tick(4*time.Second,func(time.Time)tea.Msg{return longSendConfirmTimeout{g}})
+				}
+				m.longSendConfirm=false
 				m.sendCurrentMessage()
 				if m.fxSalt == 0 { m.fxSalt = uint64(time.Now().UnixNano()) }
 				fxCmd := m.ensureChatFXTick()
@@ -730,6 +739,10 @@ func (m model) Update(
 		// have had a chance to handle the event.
 		if m.longReader != nil {
 			return m, nil
+		}
+		if !m.usersOpen && !m.splashOpen && mouse.Button==tea.MouseRight && m.scrollbarContains(mouse.X,mouse.Y){
+			if mouse.Y==2{m.scroll=m.maxScroll();m.clampScroll();return m,nil}
+			if mouse.Y==1+m.messageHeight(){m.scroll=0;m.clampScroll();return m,nil}
 		}
 		if !m.usersOpen && !m.splashOpen && mouse.Button == tea.MouseLeft && m.scrollbarContains(mouse.X, mouse.Y) && m.maxScroll() > 0 {
 			top, thumbHeight, trackHeight := m.scrollbarThumb()
@@ -1322,8 +1335,7 @@ func (m model) Update(
 				return m, nil
 			}
 			m.scroll = 0
-			m.refreshRenderedWindow()
-			m.refreshMessageHover()
+			m.clampScroll()
 			return m, nil
 
 		case "backspace":
@@ -1647,4 +1659,12 @@ func composerKeystroke(key tea.KeyPressMsg) string {
 		}
 	}
 	return key.Keystroke()
+}
+
+type longSendConfirmTimeout struct{generation int}
+type unreadFlashTick struct{generation int}
+func unreadFlashCmd(g int)tea.Cmd{return tea.Tick(180*time.Millisecond,func(time.Time)tea.Msg{return unreadFlashTick{g}})}
+func (m *model) markUnreadBelow()tea.Cmd{
+	m.unreadBelow=true;m.unreadFlashPhase=0;m.unreadFlashGeneration++
+	return unreadFlashCmd(m.unreadFlashGeneration)
 }

@@ -511,6 +511,7 @@ func renderSpoilerBodyAt(part string, spoiler bool, mentions []string, bodyStyle
 }
 
 func (m model) renderPacketBaseLines(msg Packet, width int) []string {
+	if m.cfg.SuppressRainbow{msg.Rainbow=false}
 	if m.hidesFXLaunchNotice(msg){return nil}
 	original := msg
 	msg = m.displayedMessage(msg)
@@ -530,7 +531,7 @@ func (m model) renderPacketBaseLines(msg Packet, width int) []string {
 	} else if original.Spoiler && !m.revealedSpoilers[original.ID] {
 		bodyStyle = bodyStyle.Foreground(lipgloss.Color(m.cfg.Theme.MutedTextColor))
 	}
-	hovered := (msg.Type == "message" || msg.Type == "whisper_result") && msg.ID != "" && (msg.ID == m.hoveredMessageID || msg.ID == m.highlightedMessageID)
+	hovered := (msg.Type == "message" || msg.Type == "whisper_result") && msg.ID != "" && ((!m.cfg.DisableHoverHighlight && msg.ID == m.hoveredMessageID) || msg.ID == m.highlightedMessageID)
 	if hovered && !isSpecialMessage(original) {
 		hoverColor := lipgloss.Color(m.cfg.Theme.HoverTextColor)
 		bodyStyle = bodyStyle.Foreground(hoverColor)

@@ -634,7 +634,7 @@ func (m *model) clampUsersScroll() {
 // statusBarVisible keeps the keyboard-shortcut row while the terminal is
 // at least 15 rows tall. Below that, the chat and composer get the space.
 func (m model) statusBarVisible() bool {
-	return m.height >= 15
+	return !m.cfg.HideKeyboardShortcuts && m.height >= 15
 }
 
 // resizeInput recalculates the textarea width and its available height.
@@ -1070,6 +1070,7 @@ func (m *model) clampScroll() {
 	if m.scroll > maxScroll {
 		m.scroll = maxScroll
 	}
+	if m.scroll==0{m.unreadBelow=false;m.unreadFlashGeneration++;m.unreadFlashPhase=0}
 	m.refreshRenderedWindow()
 	m.refreshMessageHover()
 }

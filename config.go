@@ -28,6 +28,12 @@ type Theme struct {
 }
 
 type Config struct {
+	KeepFXRunningInMenus bool
+	HideKeyboardShortcuts bool
+	DisableCursorBlink bool
+	ConfirmLongSend bool
+	DisableHoverHighlight bool
+	SuppressRainbow bool
 	Name             string
 	UserColor        string
 	Bell             bool
@@ -152,6 +158,18 @@ func parseConfigData(data []byte) Config {
 		value = strings.Trim(value, `"`)
 
 		switch key {
+		case "suppress_rainbow_colors":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.SuppressRainbow=v}
+		case "highlight_hovered_messages":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.DisableHoverHighlight=!v}
+		case "confirm_long_send":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.ConfirmLongSend=v}
+		case "cursor_blinking":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.DisableCursorBlink=!v}
+		case "show_keyboard_shortcuts":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.HideKeyboardShortcuts=!v}
+		case "pause_fx_in_menus":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.KeepFXRunningInMenus=!v}
 		case "name":
 			cfg.Name = value
 		case "user_color":
@@ -255,6 +273,24 @@ func defaultConfigFile() string {
 # Colors may be ANSI colors ("12"), 256-color numbers,
 # or hexadecimal colors ("#7CFFCB").
 
+# Display rainbow messages in normal text colors.
+suppress_rainbow_colors = false
+
+# Control pointer-driven message highlighting.
+highlight_hovered_messages = true
+
+# Require confirmation when clicking Send for a long message.
+confirm_long_send = false
+
+# Control the composer cursor animation.
+cursor_blinking = true
+
+# Control the footer containing keyboard hints and clickable controls.
+show_keyboard_shortcuts = true
+
+# Control background ChatFX simulation while a menu is open. Effect durations continue to elapse.
+pause_fx_in_menus = true
+
 name = "Anonymous"
 
 user_color = "#7CFFCB"
@@ -340,6 +376,12 @@ func themeConfigFileValues(theme Theme) []configFileEntry {
 
 func configFileValues(cfg Config) []configFileEntry {
 	entries := []configFileEntry{
+		{key:"pause_fx_in_menus",value:strconv.FormatBool(!cfg.KeepFXRunningInMenus)},
+		{key:"show_keyboard_shortcuts",value:strconv.FormatBool(!cfg.HideKeyboardShortcuts)},
+		{key:"cursor_blinking",value:strconv.FormatBool(!cfg.DisableCursorBlink)},
+		{key:"confirm_long_send",value:strconv.FormatBool(cfg.ConfirmLongSend)},
+		{key:"highlight_hovered_messages",value:strconv.FormatBool(!cfg.DisableHoverHighlight)},
+		{key:"suppress_rainbow_colors",value:strconv.FormatBool(cfg.SuppressRainbow)},
 		{key: "name", value: strconv.Quote(cfg.Name)},
 		{key: "user_color", value: strconv.Quote(cfg.UserColor)},
 		{key: "bell", value: optionsBellValue(cfg)},
