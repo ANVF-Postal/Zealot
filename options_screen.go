@@ -434,6 +434,7 @@ func (m model) renderOptionsBrowser() string {
 			if m.optionsRowSelected && i==m.optionsSelected {style=style.Background(lipgloss.Color(m.cfg.Theme.MentionBackgroundColor))}
 			valueStyle:=optionsValueStyle(style,accent,m.cfg.Theme.MutedTextColor,row.value)
 			if row.label=="Color" && validUserColor(row.value){valueStyle=style.Foreground(lipgloss.Color(row.value))}
+			if row.label=="Color mode"{valueStyle=style.Foreground(accent).Bold(true)}
 			line=style.Render(label+strings.Repeat(" ",max(0,start-lipgloss.Width(label))))+valueStyle.Render(value)
 		}
 		glyph:=m.optionsRailGlyph(2,j)
