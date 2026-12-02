@@ -25,7 +25,6 @@ func printZealotError(cfg Config, err error) {
 // -----------------------------------------------------------------------------
 
 func main() {
-	keyboardTest:=flag.Bool("keyboard-test",false,"run standalone keyboard protocol diagnostics without connecting to chat")
 	cpuProfile := flag.String(
 		"cpuprofile",
 		"",
@@ -45,7 +44,6 @@ func main() {
 	)
 
 	flag.Parse()
-	if *keyboardTest {if err:=runKeyboardTest();err!=nil{fmt.Fprintln(os.Stderr,err);os.Exit(1)};return}
 
 	if os.Getenv("ZEALOT_INTERNAL_DAEMON") == "1" {
 		if err := runServer(); err != nil {

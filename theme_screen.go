@@ -978,6 +978,12 @@ func (m *model) applySelectedTheme() {
 	}
 	m.themeError = ""
 	m.themeEditError = ""
+	m.refreshThemeStyles()
+	m.rebuildMessageCache()
+}
+
+// Refresh the active palette without replacing the composer or its draft.
+func (m *model) refreshThemeStyles(){
 	m.styles = makeStyles(m.cfg.Theme)
 
 	bg := lipgloss.Color(m.cfg.Theme.Background)
@@ -1000,7 +1006,4 @@ func (m *model) applySelectedTheme() {
 	inputStyles.Blurred.Placeholder = placeholder
 	inputStyles.Cursor.Color = lipgloss.Color(m.cfg.Theme.AccentColor)
 	m.input.SetStyles(inputStyles)
-	// Message rows are cached as ANSI-styled strings. Rebuild the visible
-	// window immediately so existing history adopts the new palette at once.
-	m.rebuildMessageCache()
 }

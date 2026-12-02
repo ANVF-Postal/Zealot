@@ -123,6 +123,15 @@ func loadConfig() (Config, error) {
 		return cfg, err
 	}
 
+	cfg=parseConfigData(data)
+	if err := ensureThemeColorsInConfig(path, data, cfg.Theme); err != nil {return cfg,err}
+	if err := ensureThemeLibrary(); err != nil {return cfg,err}
+	return cfg,nil
+}
+
+// parseConfigData shares startup parsing with the read-only reload action.
+func parseConfigData(data []byte) Config {
+	cfg:=defaultConfig()
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if comment := tomlCommentOffset(line); comment >= 0 {
@@ -237,13 +246,7 @@ func loadConfig() (Config, error) {
 		cfg.Name = "Anonymous"
 	}
 
-	if err := ensureThemeColorsInConfig(path, data, cfg.Theme); err != nil {
-		return cfg, err
-	}
-	if err := ensureThemeLibrary(); err != nil {
-		return cfg, err
-	}
-	return cfg, nil
+	return cfg
 }
 
 func defaultConfigFile() string {

@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"image/color"
+	"os"
 	"strconv"
 	"strings"
 
@@ -105,7 +106,7 @@ func (m *model) optionsRows() []optionsRow {
 		rows = []optionsRow{{label:"Enable ChatFX",value:optionsToggle(!d.FXDisabled),change:func(_ int){d.FXDisabled=!d.FXDisabled}},{label:"Suppress launch messages",value:optionsToggle(d.FXSuppressLaunchMessages),change:func(_ int){d.FXSuppressLaunchMessages=!d.FXSuppressLaunchMessages}},{label:"Animation FPS",value:fmt.Sprintf("[-] %d [+]",d.FXFPS),change:func(n int){d.FXFPS=min(chatFXMaxFPS,max(1,d.FXFPS+n))}}}
 		for _,name:=range optionsEffects {bit:=optionsEffectBit(name);value:="[x]";if d.FXBlocked&bit!=0{value="[ ]"};rows=append(rows,optionsRow{label:name,value:value,change:func(_ int){d.FXBlocked^=bit}})}
 	case 4:
-		rows = []optionsRow{{label:"Mouse support",value:optionsToggle(!d.DisableMouse),change:func(_ int){d.DisableMouse=!d.DisableMouse}},{},{label:"Configuration path", value:configPath()}}
+		rows = []optionsRow{{label:"Mouse support",value:optionsToggle(!d.DisableMouse),change:func(_ int){d.DisableMouse=!d.DisableMouse}},{},{label:"Configuration path", value:configPath()},{label:"Reload configuration",value:"[Reload]",action:m.reloadOptionsConfig}}
 	}
 	return rows
 }
@@ -149,8 +150,14 @@ func (m *model) saveOptions() {
 	old:=configFileValues(m.cfg)
 	for i,entry:=range configFileValues(d){if entry.value!=old[i].value || (entry.key=="Zealot_logo" && d.FixedSplashLogo && !m.cfg.FixedSplashLogo){entries=append(entries,entry)}}
 	if len(entries)>0 {if err:=saveConfigValues(entries);err!=nil{m.optionsStatus="Save failed: "+err.Error();return}}
+	m.applyOptionsConfig(d)
+	if m.optionsStatus=="" {m.optionsStatus="Saved."}
+}
+
+func (m *model) applyOptionsConfig(d Config){
 	oldConfig:=m.cfg
 	m.cfg=d
+	if oldConfig.Theme!=d.Theme{m.refreshThemeStyles()}
 	m.applyOptionsIdentity(oldConfig)
 	if d.FixedSplashLogo{m.splashLogoIndex=d.ZealotLogo}
 	m.fxDisabled=d.FXDisabled
@@ -164,7 +171,7 @@ func (m *model) saveOptions() {
 	m.clampScroll()
 	m.clampSplashScroll()
 	m.optionsDraft=m.cfg
-	if m.optionsStatus=="" {m.optionsStatus="Saved."}
+	m.clampOptionsScroll()
 }
 
 func (m model) optionsVisibleRows() int { return max(1,m.messageHeight()-5) }
@@ -406,6 +413,7 @@ func optionsHelp(label string) settingHelp {
 	case "Suppress launch messages":return settingHelp{"Hide ChatFX launch notices.","Controls whether ChatFX launch announcements appear in your local chat history. Effects themselves, stop notices and other system messages are unaffected.\n\nOn: Hide launch notices, including local effects.\n\nOff: Show all retained launch notices, including those previously hidden."}
 	case "Enable ChatFX": return settingHelp{"Enable local visual effects.","Control visual effects on your client. Other users' preferences are unaffected.\n\nOn: Display locally allowed ChatFX effects.\n\nOff: Disable local ChatFX animations."}
 	case "Animation FPS": return settingHelp{"Set animation frame rate (1–60).","Adjusts the target rendering frame rate. Lower rates can reduce terminal redraw load; some effects have their own scheduling behavior."}
+	case "Reload configuration":return settingHelp{"Read external configuration changes.","Reload the TOML file from disk and apply its current values immediately, including theme and identity. Unsaved Settings edits must be saved or discarded first. The file is not rewritten; the chat connection and composer draft are preserved."}
 	case "Configuration path": return settingHelp{"Location of your TOML file.","Shows the path to the configuration file used by this client. Settings are persisted there when saved."}
 	default:
 		if optionsEffectBit(label)!=0{return settingHelp{"Allow this effect locally.","Choose whether "+label+" is displayed locally. Other users and the room effect are unaffected.\n\nOn: Allow this effect to render.\n\nOff: Filter this effect locally."}}
@@ -550,4 +558,29 @@ func (m model) renderOptionsHelpLine(line string,normal lipgloss.Style) string {
 		}
 	}
 	return normal.Render(line)
+}
+
+func (m *model) reloadOptionsConfig(){
+	m.optionsStatus=""
+	// Runtime FX commands may differ from saved preferences; opening Settings
+	// mirrors them into the draft. Do not mistake those for unsaved row edits.
+	baseline:=m.cfg
+	baseline.FXDisabled=m.fxDisabled
+	baseline.FXFPS=m.fxRenderFPS
+	if baseline.FXFPS<1{baseline.FXFPS=chatFXDefaultFPS}
+	if m.optionsDraft!=m.cfg && m.optionsDraft!=baseline{
+		m.optionsStatus="Save or discard unsaved changes before reloading."
+		return
+	}
+	data,err:=os.ReadFile(configPath())
+	if err!=nil{m.optionsStatus="Reload failed: "+err.Error();return}
+	d:=parseConfigData(data)
+	for _,entry:=range themeConfigFileValues(d.Theme){
+		value,err:=strconv.Unquote(entry.value)
+		if err!=nil || !validUserColor(value){m.optionsStatus="Reload failed: invalid "+entry.key;return}
+	}
+	if !validUserColor(d.UserColor){m.optionsStatus="Reload failed: invalid user_color";return}
+	if len([]rune(d.Name))>32 || len(strings.Fields(d.Name))!=1 || terminalSafeText(d.Name)!=d.Name{m.optionsStatus="Reload failed: invalid username";return}
+	m.applyOptionsConfig(d)
+	if m.optionsStatus==""{m.optionsStatus="Configuration reloaded."}
 }
