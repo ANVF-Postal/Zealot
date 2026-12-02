@@ -136,7 +136,7 @@ func (m model) commandsTabsOverflow() bool {
 }
 
 func (m model) commandsNavigationAt(x, y int) int {
-	if !m.commandsOpen || !m.commandsTabsOverflow() || (y != 2 && y != 3) {
+	if !m.commandsOpen || !m.commandsTabsOverflow() || (y != 2 && (m.commandsHeaderRows()==1 || y != 3)) {
 		return 0
 	}
 	left := 0
@@ -262,8 +262,9 @@ func (m model) buildCommandsTextRows() []string {
 	return lines
 }
 
+func (m model) commandsHeaderRows() int {if m.messageHeight()<6{return 1};return 3}
 func (m model) commandsVisibleHeight() int {
-	return max(1, m.messageHeight()-3)
+	return max(1, m.messageHeight()-m.commandsHeaderRows())
 }
 
 func (m model) maxCommandsScroll() int {
@@ -296,7 +297,7 @@ func (m model) commandsHoldCmd(generation int) tea.Cmd {
 }
 
 func (m model) commandsTabAt(x, y int) int {
-	if !m.commandsOpen || (y != 2 && y != 3) {
+	if !m.commandsOpen || (y != 2 && (m.commandsHeaderRows()==1 || y != 3)) {
 		return -1
 	}
 	left := 0
@@ -330,17 +331,18 @@ func (m model) renderCommandsBrowser() string {
 		}
 	}
 	rows := []string{padANSIToWidth(tabRim,width,fill)+m.renderScrollbarGlyph(railStyle,"^")}
-	if height > 1 {
+	if m.commandsHeaderRows()==1{rows[0]=padANSIToWidth(tabFace,width,fill)+m.renderScrollbarGlyph(railStyle,"^")}
+	if m.commandsHeaderRows()==3 && height > 1 {
 		rows=append(rows,padANSIToWidth(tabFace,width,fill)+m.renderScrollbarGlyph(railStyle,railAt(0,false)))
 	}
-	if height > 2 {
+	if m.commandsHeaderRows()==3 && height > 2 {
 		rows=append(rows,padANSIToWidth(accent.Render(" "+strings.Repeat("─",max(0,width-1))),width,fill)+m.renderScrollbarGlyph(railStyle,railAt(1,false)))
 	}
 	visible := max(0,height-len(rows))
 	for i:=0; i<visible; i++ {
 		line := ""
 		if index := m.commandsScroll+i; index < len(content) { line=content[index] }
-		rows=append(rows,padANSIToWidth(line,width,fill)+m.renderScrollbarGlyph(railStyle,railAt(i+2,i==visible-1)))
+		rows=append(rows,padANSIToWidth(line,width,fill)+m.renderScrollbarGlyph(railStyle,railAt(i+m.commandsHeaderRows()-1,i==visible-1)))
 	}
 	return m.chatBorderStyle().Width(m.width).Height(m.messageHeight()).Render(strings.Join(rows,"\n"))
 }

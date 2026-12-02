@@ -36,6 +36,7 @@ func (m *model) openOptionsBrowser() {
 	m.usersOpen = false
 	m.optionsCategory, m.optionsSelected, m.optionsScroll = 0, 0, 0
 	m.optionsRowSelected=false
+	m.optionsCategoryScroll=0
 	m.closeOptionsHelp()
 	m.optionsDraft = m.cfg
 	m.optionsDraft.FXDisabled=m.fxDisabled
@@ -51,6 +52,8 @@ func (m *model) closeOptionsBrowser() {
 		return
 	}
 	m.optionsOpen = false
+	m.optionsDividerDragging=false
+	m.optionsCategoryDragging=false
 	m.optionsStatus = ""
 	m.clampSplashScroll()
 }
@@ -196,19 +199,70 @@ func (m *model) applyOptionsConfig(d Config){
 	m.clampOptionsScroll()
 }
 
-func (m model) optionsVisibleRows() int { return max(1,m.messageHeight()-5) }
+// The menu keeps one title, one setting and the action row even on short screens.
+func (m model) optionsHeaderRows() int {
+	if m.messageHeight()<6{return 1}
+	return 2
+}
+func (m model) optionsHintRows() int {
+	if m.messageHeight()-m.optionsHeaderRows()<3{return 0}
+	return 1
+}
+func (m model) optionsVisibleRows() int { return max(0,m.messageHeight()-m.optionsHeaderRows()-m.optionsHintRows()-1) }
+func (m model) optionsFirstY() int{return 2+m.optionsHeaderRows()}
+func (m model) optionsCategoryVisibleRows() int{return max(0,m.messageHeight()-m.optionsHeaderRows())}
+func (m model) maxOptionsCategoryScroll() int{return max(0,len(optionsCategories)-m.optionsCategoryVisibleRows())}
+func (m model) optionsColumnWidths()(int,int){
+	columns:=max(1,m.chatInnerWidth(m.width)-1)
+	left:=m.optionsLeftWidth
+	if left<=0{left=themeBrowserLeftWidth(columns)}
+	lo,hi:=themeBrowserLeftBounds(columns)
+	left=min(max(left,lo),hi)
+	return left,max(1,columns-left)
+}
+func (m *model) setOptionsDivider(x int){
+	columns:=max(1,m.chatInnerWidth(m.width)-1)
+	lo,hi:=themeBrowserLeftBounds(columns)
+	m.optionsLeftWidth=min(max(x-m.themeBrowserContentStartX(),lo),hi)
+	m.clampOptionsScroll()
+}
+func (m *model) scrollOptionsCategories(delta int){
+	m.optionsCategoryScroll=min(max(0,m.optionsCategoryScroll+delta),m.maxOptionsCategoryScroll())
+}
+func (m *model) revealOptionsCategory(){
+	visible:=m.optionsCategoryVisibleRows()
+	if m.optionsCategory<m.optionsCategoryScroll{m.optionsCategoryScroll=m.optionsCategory}
+	if visible>0 && m.optionsCategory>=m.optionsCategoryScroll+visible{m.optionsCategoryScroll=m.optionsCategory-visible+1}
+	m.scrollOptionsCategories(0)
+}
+func (m model) optionsCategoryWheelContains(x,y int)bool{
+	left,_:=m.optionsColumnWidths()
+	x-=m.themeBrowserContentStartX()
+	return x>=0 && x<left && y>=m.optionsFirstY() && y<m.optionsFirstY()+m.optionsCategoryVisibleRows()
+}
+func (m model) optionsCategoryThumb()(int,int,int){
+	visible:=m.optionsCategoryVisibleRows()
+	return scrollbarGeometry(len(optionsCategories),visible,visible,m.optionsCategoryScroll)
+}
+func (m *model) setOptionsCategoryThumb(top int){
+	_,thumb,track:=m.optionsCategoryThumb()
+	m.optionsCategoryScroll=scrollbarScrollForThumb(top,len(optionsCategories),m.optionsCategoryVisibleRows(),track,thumb)
+	m.scrollOptionsCategories(0)
+}
 
 func (m model) maxOptionsScroll() int {
 	return max(0,len(m.optionsRows())-m.optionsVisibleRows())
 }
 
 func (m *model) clampOptionsScroll() {
+	m.scrollOptionsCategories(0)
 	m.optionsScroll=min(max(0,m.optionsScroll),m.maxOptionsScroll())
 	m.optionsHelpScroll=min(max(0,m.optionsHelpScroll),m.maxOptionsHelpScroll())
 }
 
 func (m *model) selectOptionsCategory(n int) {
 	m.optionsCategory=min(len(optionsCategories)-1,max(0,n))
+	m.revealOptionsCategory()
 	m.optionsSelected,m.optionsScroll=0,0
 	m.optionsRowSelected=false
 	m.closeOptionsHelp()
@@ -267,27 +321,40 @@ func (m *model) optionsKey(key string) {
 func (m *model) optionsClick(x,y int) {
 	if m.optionsEditField!=""{return}
 	if y==0 {if x<lipgloss.Width("ZEALOT") || x>=m.width-lipgloss.Width("[X]"){if m.optionsHelpTitle!=""{m.closeOptionsHelp()}else{m.closeOptionsBrowser()}};return}
-	left,right:=m.themeBrowserColumnWidths()
+	left,right:=m.optionsColumnWidths()
 	x-=m.themeBrowserContentStartX()
-	if x<left {
-		if index:=y-4; index>=0 && index<len(optionsCategories){m.selectOptionsCategory(index)}
+	first:=m.optionsFirstY()
+	if x<0{return}
+	if x==left && y>=2 && y<2+m.messageHeight(){
+		m.optionsDividerDragging=true
 		return
 	}
-	if x<=left || x>left+right || y<4{return}
+	if x<left {
+		if y<first || y>=first+m.optionsCategoryVisibleRows(){return}
+		if !m.cfg.HideScrollbars && x==left-1 {
+			top,thumb,_:=m.optionsCategoryThumb()
+			pos:=y-first
+			if pos>=top && pos<top+thumb{m.optionsCategoryDragging=true;m.optionsCategoryDragOffset=pos-top}else{m.setOptionsCategoryThumb(pos-thumb/2)}
+			return
+		}
+		if index:=y-first+m.optionsCategoryScroll; index>=0 && index<len(optionsCategories){m.selectOptionsCategory(index)}
+		return
+	}
+	if x<=left || x>left+right || y<2{return}
 	if m.optionsHelpTitle!=""{return}
 	rows:=m.optionsRows()
 	if y==1+m.messageHeight() {
 		for i,a:=range m.optionsActions(){start:=optionsActionStart(i); if x-left-1>=start && x-left-1<start+lipgloss.Width(a.label){a.action();return}}
 		return
 	}
-	if y>=4+m.optionsVisibleRows(){return}
+	if y<first || y>=first+m.optionsVisibleRows(){return}
 	m.clampOptionsScroll()
 	if !m.cfg.HideScrollbars && x==left+right {
 		visible:=m.optionsVisibleRows()
-		if len(rows)>visible {top,thumb,track:=scrollbarGeometry(len(rows),visible,visible,m.optionsScroll);pos:=y-4;if pos<top || pos>=top+thumb{m.optionsScroll=scrollbarScrollForThumb(pos-thumb/2,len(rows),visible,track,thumb);m.clampOptionsScroll()}}
+		if len(rows)>visible {top,thumb,track:=scrollbarGeometry(len(rows),visible,visible,m.optionsScroll);pos:=y-first;if pos<top || pos>=top+thumb{m.optionsScroll=scrollbarScrollForThumb(pos-thumb/2,len(rows),visible,track,thumb);m.clampOptionsScroll()}}
 		return
 	}
-	i:=y-4+m.optionsScroll
+	i:=y-first+m.optionsScroll
 	if i<0 || i>=len(rows) || rows[i].label==""{return}
 	m.optionsSelected=i
 	m.optionsRowSelected=true
@@ -318,28 +385,41 @@ func optionsRowLayout(row optionsRow,width int)(label,value string,start int){
 func optionsActionStart(i int) int {return []int{0,7,16}[i]}
 
 func (m model) renderOptionsBrowser() string {
-	left,right:=m.themeBrowserColumnWidths()
+	left,right:=m.optionsColumnWidths()
 	height:=max(1,m.messageHeight())
 	bg:=lipgloss.Color(m.cfg.Theme.Background)
 	accent:=lipgloss.Color(m.cfg.Theme.AccentColor)
 	border:=lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.BorderColor)).Background(bg)
 	normal:=lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.TextColor)).Background(bg)
 	selected:=lipgloss.NewStyle().Foreground(bg).Background(accent)
-	l:=[]string{m.styles.accent.Render("SETTINGS"),border.Render(strings.Repeat("─",left))}
-	for i,label:=range optionsCategories {
-		if i==m.optionsCategory {l=append(l,selected.Render("› "+label))}else{l=append(l,normal.Render("  "+label))}
+	l:=[]string{m.styles.accent.Render("SETTINGS")}
+	if m.optionsHeaderRows()==2{l=append(l,border.Render(strings.Repeat("─",left)))}
+	categoryVisible:=m.optionsCategoryVisibleRows()
+	categoryTop,categoryThumb,_:=m.optionsCategoryThumb()
+	for j:=0;j<categoryVisible;j++{
+		i:=j+min(m.optionsCategoryScroll,m.maxOptionsCategoryScroll())
+		line:=""
+		style:=normal
+		if i<len(optionsCategories){
+			label:=optionsCategories[i]
+			if i==m.optionsCategory{style=selected;line="› "+label}else{line="  "+label}
+		}
+		glyph:="│"
+		if len(optionsCategories)>categoryVisible && j>=categoryTop && j<categoryTop+categoryThumb{glyph="█"}
+		l=append(l,fitThemeRowWithBackground(style.Render(line),max(0,left-m.scrollbarColumns()),bg)+m.renderScrollbarGlyph(border,glyph))
 	}
 	l=fitThemeRows(l,height,left,bg)
 	status:=""
 	if m.optionsDraft!=m.cfg {status="Unsaved • Ctrl+S"}
 	if m.optionsStatus!="" {status=m.optionsStatus}
 	if m.optionsStatus=="" && m.optionsRowSelected {if rows:=m.optionsRows();m.optionsSelected>=0 && m.optionsSelected<len(rows){status=optionsHelp(rows[m.optionsSelected].label).short;if m.optionsDraft!=m.cfg{status+=" • Unsaved"}}}
-	r:=[]string{m.styles.accent.Render(optionsCategories[m.optionsCategory]),border.Render(strings.Repeat("─",right))}
+	r:=[]string{m.styles.accent.Render(optionsCategories[m.optionsCategory])}
+	if m.optionsHeaderRows()==2{r=append(r,border.Render(strings.Repeat("─",right)))}
 	rows:=m.optionsRows()
 	visible:=m.optionsVisibleRows()
 	scroll:=min(max(0,m.optionsScroll),m.maxOptionsScroll())
 	top,thumb,track:=scrollbarGeometry(len(rows),visible,visible,scroll)
-	for j:=0;j<visible && j+2<height;j++ {
+	for j:=0;j<visible && j+m.optionsHeaderRows()<height;j++ {
 		i:=scroll+j
 		line:=""
 		if i<len(rows){
@@ -356,9 +436,9 @@ func (m model) renderOptionsBrowser() string {
 		if len(rows)>visible && j<track && j>=top && j<top+thumb {glyph="█"}
 		r=append(r,fitThemeRowWithBackground(line,max(0,right-m.scrollbarColumns()),bg)+m.renderScrollbarGlyph(border,glyph))
 	}
-	if height>=5 {
-		r=fitThemeRows(r,height-3,right,bg)
-		r=append(r,normal.Render(status),border.Render(strings.Repeat("─",right)))
+	if height>=2 {
+		r=fitThemeRows(r,height-1-m.optionsHintRows(),right,bg)
+		if m.optionsHintRows()>0{r=append(r,normal.Render(status))}
 		buttons:=""
 		for i,a:=range m.optionsActions(){if i>0 {buttons+=normal.Render(" ")};if m.optionsRowSelected && m.optionsSelected==len(rows)+i{buttons+=selected.Render(a.label)}else{buttons+=m.styles.accent.Render(a.label)}}
 		r=append(r,buttons)
@@ -464,14 +544,14 @@ func (m *model) openOptionsHelp(index int) {
 }
 
 func (m *model) optionsRightClick(x,y int) {
-	left,right:=m.themeBrowserColumnWidths()
+	left,right:=m.optionsColumnWidths()
 	x-=m.themeBrowserContentStartX()
 	if x<=left || x>left+right{return}
 	if m.optionsEditField!=""{return}
 	if m.optionsHelpTitle!="" {if y>=2 && y<2+m.messageHeight(){m.closeOptionsHelp()};return}
-	if (!m.cfg.HideScrollbars && x==left+right) || y<4 || y>=4+m.optionsVisibleRows(){return}
+	if (!m.cfg.HideScrollbars && x==left+right) || y<m.optionsFirstY() || y>=m.optionsFirstY()+m.optionsVisibleRows(){return}
 	m.clampOptionsScroll()
-	m.openOptionsHelp(y-4+m.optionsScroll)
+	m.openOptionsHelp(y-m.optionsFirstY()+m.optionsScroll)
 }
 
 func (m *model) closeOptionsHelp(){
@@ -479,10 +559,10 @@ func (m *model) closeOptionsHelp(){
 	m.optionsHelpScroll=0
 }
 
-func (m model) optionsHelpVisibleRows() int {return max(1,m.messageHeight()-2)}
+func (m model) optionsHelpVisibleRows() int {return max(0,m.messageHeight()-m.optionsHeaderRows())}
 
 func (m model) optionsHelpLines() []string {
-	_,right:=m.themeBrowserColumnWidths()
+	_,right:=m.optionsColumnWidths()
 	var lines []string
 	for _,paragraph:=range strings.Split(optionsHelp(m.optionsHelpTitle).detail,"\n"){
 		if paragraph==""{lines=append(lines,"");continue}
@@ -506,12 +586,13 @@ func (m model) renderOptionsHelpRows(width,height int) []string {
 	bg:=lipgloss.Color(m.cfg.Theme.Background)
 	border:=lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.BorderColor)).Background(bg)
 	normal:=lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.TextColor)).Background(bg)
-	rows:=[]string{m.styles.accent.Render(m.optionsHelpTitle),border.Render(strings.Repeat("─",width))}
+	rows:=[]string{m.styles.accent.Render(m.optionsHelpTitle)}
+	if m.optionsHeaderRows()==2{rows=append(rows,border.Render(strings.Repeat("─",width)))}
 	lines:=m.optionsHelpLines()
 	visible:=m.optionsHelpVisibleRows()
 	scroll:=min(max(0,m.optionsHelpScroll),m.maxOptionsHelpScroll())
 	top,thumb,track:=scrollbarGeometry(len(lines),visible,visible,scroll)
-	for j:=0;j<visible && j+2<height;j++{
+	for j:=0;j<visible && j+m.optionsHeaderRows()<height;j++{
 		line:=""
 		if i:=j+scroll;i<len(lines){line=m.renderOptionsHelpLine(lines[i],normal)}
 		glyph:="│"
@@ -523,12 +604,12 @@ func (m model) renderOptionsHelpRows(width,height int) []string {
 
  // Only the scrollable right pane owns Settings wheel events.
 func (m model) optionsWheelContains(x,y int) bool {
-	left,right:=m.themeBrowserColumnWidths()
+	left,right:=m.optionsColumnWidths()
 	x-=m.themeBrowserContentStartX()
 	if x<=left || x>left+right{return false}
 	visible:=m.optionsVisibleRows()
 	if m.optionsHelpTitle!=""{visible=m.optionsHelpVisibleRows()}
-	return y>=4 && y<4+visible
+	return y>=m.optionsFirstY() && y<m.optionsFirstY()+visible
 }
 
 func (m *model) beginOptionsEdit(field string){

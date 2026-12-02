@@ -38,6 +38,9 @@ type model struct {
 	splashOpen                       bool
 	optionsOpen bool
 	optionsCategory, optionsSelected, optionsScroll int
+	optionsCategoryScroll, optionsLeftWidth int
+	optionsDividerDragging, optionsCategoryDragging bool
+	optionsCategoryDragOffset int
 	optionsDraft Config
 	optionsStatus string
 	optionsHelpTitle string

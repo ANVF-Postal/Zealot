@@ -54,6 +54,8 @@ func (m model) Update(
 			m.inputSelecting = false
 		}
 		m.themeDividerDragging = false
+		m.optionsDividerDragging=false
+		m.optionsCategoryDragging=false
 		m.stopThemeScrollbarInteractions()
 		m.resizeInput()
 		if m.longReader != nil { m.prepareLongReader() }
@@ -843,6 +845,8 @@ func (m model) Update(
 			m.inputSelecting = false
 		}
 		m.themeDividerDragging = false
+		m.optionsDividerDragging=false
+		m.optionsCategoryDragging=false
 		m.stopThemeScrollbarInteractions()
 		m.splashScrollDragging = false
 		m.splashScrollbarHoldDirection = 0
@@ -957,6 +961,10 @@ func (m model) Update(
 		step := m.cfg.scrollLines()
 		if m.optionsOpen && m.longReader == nil {
 			if m.optionsEditField!=""{return m,nil}
+			if m.optionsCategoryWheelContains(mouseMsg.X,mouseMsg.Y){
+				if mouseMsg.Button==tea.MouseWheelUp{m.scrollOptionsCategories(-step)}else if mouseMsg.Button==tea.MouseWheelDown{m.scrollOptionsCategories(step)}
+				return m,nil
+			}
 			if !m.optionsWheelContains(mouseMsg.X,mouseMsg.Y){return m,nil}
 			if mouseMsg.Button == tea.MouseWheelUp { m.scrollOptions(-step) } else if mouseMsg.Button == tea.MouseWheelDown { m.scrollOptions(step) }
 			return m, nil
@@ -1447,6 +1455,8 @@ func (m *model) applyMouseMotion(x, y int) {
 	m.lastMouseY = y
 	m.mousePositionKnown = true
 
+	if m.optionsOpen && m.optionsDividerDragging{m.setOptionsDivider(x);return}
+	if m.optionsOpen && m.optionsCategoryDragging{m.setOptionsCategoryThumb(y-m.optionsFirstY()-m.optionsCategoryDragOffset);return}
 	if m.themesOpen && m.themeDividerDragging {
 		m.setThemeBrowserDivider(x)
 		return
