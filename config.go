@@ -274,99 +274,82 @@ func parseConfigData(data []byte) Config {
 }
 
 func defaultConfigFile() string {
-	return `# Zealot configuration
-#
-# Colors may be ANSI colors ("12"), 256-color numbers,
-# or hexadecimal colors ("#7CFFCB").
-
-# Display rainbow messages in normal text colors.
-suppress_rainbow_colors = false
-
-# Control pointer-driven message highlighting.
-highlight_hovered_messages = true
-
-# Require confirmation when clicking Send for a long message.
-confirm_long_send = false
-
-# Control the composer cursor animation.
-cursor_blinking = true
-
-# Control the footer containing keyboard hints and clickable controls.
-show_keyboard_shortcuts = true
-# Show scrollbars in chat and menus; wheel and keyboard scrolling remain available.
-show_scrollbars = true
-
-# Control background ChatFX simulation while a menu is open. Effect durations continue to elapse.
-pause_fx_in_menus = true
-
-# Terminal color profile: auto, truecolor, 256, 16, or monochrome.
-color_mode = "auto"
-
-name = "Anonymous"
-
-user_color = "#7CFFCB"
-
-# Notification bell: true, false, or "mention".
-bell = true
-# Show message timestamps in chat.
-show_timestamps = true
-# Use a 12-hour clock instead of a 24-hour clock.
-timestamp_12_hour = false
-# Signed adjustment to local time in minutes (-1439 to 1439).
-timestamp_offset_minutes = 0
-# Highlight the background of messages mentioning you.
-highlight_mentions = true
-# Display usernames in the local theme accent rather than their individual colors.
-monochrome_names = false
-# Require confirmation when clicking Quit.
-confirm_quit = true
-# Open the splash screen at startup.
-show_startup_splash = false
-# Rotate the splash logo instead of keeping a fixed one.
-random_splash_logo = true
-# Saved splash logo index (zero-based).
-Zealot_logo = 0
-
-# Number of rows moved per mousewheel event (1-99).
-lines_per_scroll = 3
-# Compact chat layout: on, off, or resize (automatic at 48 columns).
-compact_mode = "resize"
-# Hide timestamps only while compact chat mode is active.
-compact_hide_timestamps = false
-# Enable terminal mouse input. Ctrl+, opens Settings even when disabled.
-mouse_support = true
-# Display ChatFX animations locally.
-chatfx_enabled = true
-# Hide ChatFX launch notices locally without disabling animations.
-chatfx_suppress_launch_messages = false
-# Target ChatFX rendering frames per second.
-chatfx_fps = 15
-# Comma-separated list of locally blocked ChatFX effects.
-chatfx_blocked = ""
-
-# Minimum visible text rows in the composer (1-8).
-input_height = 1
-
-# Grow the composer as you type (true/false).
-adaptive_height = false
-# Restrict adaptive composer height to /long drafts (requires adaptive_height).
-adapt_only_long = false
-# For /long drafts, Enter inserts a newline and Shift+Enter sends.
-long_shift_enter_send = false
-
-# Maximum share of terminal height used by the composer (1-100).
-height_max_percent = 30
-
-# Main theme palette.
-background = "#111318"
-text_color = "#E6E6E6"
-border_color = "#444B5A"
-accent_color = "#7C5CFC"
-hover_text_color = "#F9F871"
-muted_text_color = "#707786"
-mention_background_color = "#3C3622"
-selection_background_color = "#3D5275"
-`
+	// Generate values from the same defaults and serializer used when saving.
+	// Comment headings are intentionally not TOML tables: existing flat keys
+	// remain compatible with older clients and hand-edited configurations.
+	values := make(map[string]string)
+	for _, entry := range configFileValues(defaultConfig()) {
+		values[entry.key] = entry.value
+	}
+	var out strings.Builder
+	out.WriteString("# Zealot configuration\n#\n# Colors may be ANSI colors (\"12\"), 256-color numbers,\n# or hexadecimal colors (\"#7CFFCB\").\n")
+	writeSection := func(name string) {
+		fmt.Fprintf(&out, "\n#================\n# %s\n#================\n\n", name)
+	}
+	writeSetting := func(key, comment string) {
+		if comment != "" {fmt.Fprintf(&out,"# %s\n",comment)}
+		fmt.Fprintf(&out,"%s = %s\n",key,values[key])
+	}
+	writeSection("GENERAL")
+	writeSetting("name", "Your display name.")
+	writeSetting("user_color", "Your username color.")
+	out.WriteByte('\n')
+	writeSetting("show_startup_splash", "Open the splash screen at startup.")
+	writeSetting("random_splash_logo", "Rotate the splash logo instead of keeping a fixed one.")
+	writeSetting("Zealot_logo", fmt.Sprintf("Saved splash logo index: 0-%d (%d available logos; used when random_splash_logo is false).", max(0,len(splashLogos)-1),len(splashLogos)))
+	out.WriteByte('\n')
+	writeSetting("lines_per_scroll", "Number of rows moved per mousewheel event (1-99).")
+	out.WriteByte('\n')
+	writeSetting("show_keyboard_shortcuts", "Control the footer containing keyboard hints and clickable controls.")
+	writeSetting("show_scrollbars", "Show scrollbars in chat and menus; wheel and keyboard scrolling remain available.")
+	out.WriteByte('\n')
+	writeSetting("compact_mode", "Compact chat layout: on, off, or resize (automatic at 48 columns).")
+	writeSetting("compact_hide_timestamps", "Hide timestamps only while compact chat mode is active.")
+	writeSection("CHAT")
+	writeSetting("bell", "Notification bell: true, false, or \"mention\".")
+	out.WriteByte('\n')
+	writeSetting("show_timestamps", "Show message timestamps in chat.")
+	writeSetting("timestamp_12_hour", "Use a 12-hour clock instead of a 24-hour clock.")
+	writeSetting("timestamp_offset_minutes", "Signed adjustment to local time in minutes (-1439 to 1439).")
+	out.WriteByte('\n')
+	writeSetting("highlight_mentions", "Highlight the background of messages mentioning you.")
+	writeSetting("highlight_hovered_messages", "Control pointer-driven message highlighting.")
+	out.WriteByte('\n')
+	writeSetting("suppress_rainbow_colors", "Display rainbow messages in normal text colors.")
+	writeSetting("monochrome_names", "Display usernames in the local theme accent rather than their individual colors.")
+	out.WriteByte('\n')
+	writeSetting("confirm_quit", "Require confirmation when clicking Quit.")
+	writeSection("COMPOSER")
+	writeSetting("input_height", "Minimum visible text rows in the composer (1-8).")
+	writeSetting("adaptive_height", "Grow the composer as you type (true/false).")
+	writeSetting("height_max_percent", "Maximum share of terminal height used by the composer (1-100).")
+	writeSetting("adapt_only_long", "Restrict adaptive composer height to /long drafts (requires adaptive_height).")
+	out.WriteByte('\n')
+	writeSetting("confirm_long_send", "Require confirmation when clicking Send for a long message.")
+	writeSetting("long_shift_enter_send", "For /long drafts, Enter inserts a newline and Shift+Enter sends.")
+	out.WriteByte('\n')
+	writeSetting("cursor_blinking", "Control the composer cursor animation.")
+	writeSection("CHATFX")
+	writeSetting("chatfx_enabled", "Display ChatFX animations locally.")
+	writeSetting("pause_fx_in_menus", "Control background ChatFX simulation while a menu is open. Effect durations continue to elapse.")
+	writeSetting("chatfx_suppress_launch_messages", "Hide ChatFX launch notices locally without disabling animations.")
+	writeSetting("chatfx_fps", "Target ChatFX rendering frames per second.")
+	out.WriteByte('\n')
+	writeSetting("chatfx_blocked", "Comma-separated list of locally blocked ChatFX effects (empty allows all).")
+	writeSection("ADVANCED")
+	writeSetting("mouse_support", "Enable terminal mouse input. Ctrl+, opens Settings even when disabled.")
+	out.WriteByte('\n')
+	writeSetting("color_mode", "Terminal color profile: auto, truecolor, 256, 16, or monochrome.")
+	writeSection("THEME")
+	writeSetting("background", "Main theme palette.")
+	writeSetting("text_color", "")
+	writeSetting("border_color", "")
+	writeSetting("accent_color", "")
+	writeSetting("hover_text_color", "")
+	writeSetting("muted_text_color", "")
+	writeSetting("mention_background_color", "")
+	writeSetting("selection_background_color", "")
+	return out.String()
 }
 
 // configFileValues returns every setting managed by Config in stable file order.
@@ -387,39 +370,39 @@ func themeConfigFileValues(theme Theme) []configFileEntry {
 
 func configFileValues(cfg Config) []configFileEntry {
 	entries := []configFileEntry{
-		{key:"color_mode",value:strconv.Quote(normalizeColorMode(cfg.ColorMode))},
-		{key:"show_scrollbars",value:strconv.FormatBool(!cfg.HideScrollbars)},
-		{key:"pause_fx_in_menus",value:strconv.FormatBool(!cfg.KeepFXRunningInMenus)},
-		{key:"show_keyboard_shortcuts",value:strconv.FormatBool(!cfg.HideKeyboardShortcuts)},
-		{key:"cursor_blinking",value:strconv.FormatBool(!cfg.DisableCursorBlink)},
-		{key:"confirm_long_send",value:strconv.FormatBool(cfg.ConfirmLongSend)},
-		{key:"highlight_hovered_messages",value:strconv.FormatBool(!cfg.DisableHoverHighlight)},
-		{key:"suppress_rainbow_colors",value:strconv.FormatBool(cfg.SuppressRainbow)},
 		{key: "name", value: strconv.Quote(cfg.Name)},
 		{key: "user_color", value: strconv.Quote(cfg.UserColor)},
+		{key:"show_startup_splash",value:strconv.FormatBool(cfg.ShowStartupSplash)},
+		{key:"random_splash_logo",value:strconv.FormatBool(!cfg.FixedSplashLogo)},
+		{key:"Zealot_logo",value:strconv.Itoa(cfg.ZealotLogo)},
+		{key:"lines_per_scroll",value:strconv.Itoa(cfg.scrollLines())},
+		{key:"show_keyboard_shortcuts",value:strconv.FormatBool(!cfg.HideKeyboardShortcuts)},
+		{key:"show_scrollbars",value:strconv.FormatBool(!cfg.HideScrollbars)},
+		{key:"compact_mode",value:strconv.Quote(cfg.compactModeValue())},
+		{key:"compact_hide_timestamps",value:strconv.FormatBool(cfg.HideCompactTimestamps)},
 		{key: "bell", value: optionsBellValue(cfg)},
 		{key:"show_timestamps",value:strconv.FormatBool(!cfg.HideTimestamps)},
 		{key:"timestamp_12_hour",value:strconv.FormatBool(cfg.TwelveHourTime)},
 		{key:"timestamp_offset_minutes",value:strconv.Itoa(cfg.TimeOffsetMinutes)},
 		{key:"highlight_mentions",value:strconv.FormatBool(!cfg.DisableMentionHighlight)},
+		{key:"highlight_hovered_messages",value:strconv.FormatBool(!cfg.DisableHoverHighlight)},
+		{key:"suppress_rainbow_colors",value:strconv.FormatBool(cfg.SuppressRainbow)},
 		{key:"monochrome_names",value:strconv.FormatBool(cfg.MonochromeNames)},
 		{key:"confirm_quit",value:strconv.FormatBool(!cfg.QuitWithoutConfirm)},
-		{key:"show_startup_splash",value:strconv.FormatBool(cfg.ShowStartupSplash)},
-		{key:"random_splash_logo",value:strconv.FormatBool(!cfg.FixedSplashLogo)},
-		{key:"Zealot_logo",value:strconv.Itoa(cfg.ZealotLogo)},
-		{key:"lines_per_scroll",value:strconv.Itoa(cfg.scrollLines())},
-		{key:"compact_mode",value:strconv.Quote(cfg.compactModeValue())},
-		{key:"compact_hide_timestamps",value:strconv.FormatBool(cfg.HideCompactTimestamps)},
-		{key:"mouse_support",value:strconv.FormatBool(!cfg.DisableMouse)},
+		{key: "input_height", value: strconv.Itoa(cfg.InputHeight)},
+		{key: "adaptive_height", value: strconv.FormatBool(cfg.AdaptiveHeight)},
+		{key: "height_max_percent", value: strconv.Itoa(cfg.HeightMaxPercent)},
+		{key:"adapt_only_long",value:strconv.FormatBool(cfg.AdaptOnlyLong)},
+		{key:"confirm_long_send",value:strconv.FormatBool(cfg.ConfirmLongSend)},
+		{key:"long_shift_enter_send",value:strconv.FormatBool(cfg.LongShiftEnterSend)},
+		{key:"cursor_blinking",value:strconv.FormatBool(!cfg.DisableCursorBlink)},
 		{key:"chatfx_enabled",value:strconv.FormatBool(!cfg.FXDisabled)},
+		{key:"pause_fx_in_menus",value:strconv.FormatBool(!cfg.KeepFXRunningInMenus)},
 		{key:"chatfx_suppress_launch_messages",value:strconv.FormatBool(cfg.FXSuppressLaunchMessages)},
 		{key:"chatfx_fps",value:strconv.Itoa(cfg.FXFPS)},
 		{key:"chatfx_blocked",value:strconv.Quote(optionsBlockedEffects(cfg.FXBlocked))},
-		{key: "input_height", value: strconv.Itoa(cfg.InputHeight)},
-		{key: "adaptive_height", value: strconv.FormatBool(cfg.AdaptiveHeight)},
-		{key:"adapt_only_long",value:strconv.FormatBool(cfg.AdaptOnlyLong)},
-		{key:"long_shift_enter_send",value:strconv.FormatBool(cfg.LongShiftEnterSend)},
-		{key: "height_max_percent", value: strconv.Itoa(cfg.HeightMaxPercent)},
+		{key:"mouse_support",value:strconv.FormatBool(!cfg.DisableMouse)},
+		{key:"color_mode",value:strconv.Quote(normalizeColorMode(cfg.ColorMode))},
 	}
 	return append(entries, themeConfigFileValues(cfg.Theme)...)
 }
