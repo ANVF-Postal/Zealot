@@ -41,6 +41,9 @@ type model struct {
 	optionsCategoryScroll, optionsLeftWidth int
 	optionsDividerDragging, optionsCategoryDragging bool
 	optionsCategoryDragOffset int
+	optionsRailDragging int
+	optionsRailDragOffset int
+	optionsRailHoldPane, optionsRailHoldDirection, optionsRailHoldGeneration int
 	optionsDraft Config
 	optionsStatus string
 	optionsHelpTitle string

@@ -6,6 +6,8 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"time"
+	tea "charm.land/bubbletea/v2"
 
 	"charm.land/lipgloss/v2"
 )
@@ -51,6 +53,7 @@ func (m *model) closeOptionsBrowser() {
 		m.optionsStatus = "Unsaved changes. Esc again to discard."
 		return
 	}
+	m.stopOptionsRails()
 	m.optionsOpen = false
 	m.optionsDividerDragging=false
 	m.optionsCategoryDragging=false
@@ -201,7 +204,7 @@ func (m *model) applyOptionsConfig(d Config){
 
 // The menu keeps one title, one setting and the action row even on short screens.
 func (m model) optionsHeaderRows() int {
-	if m.messageHeight()<6{return 1}
+	if m.messageHeight()<9{return 1}
 	return 2
 }
 func (m model) optionsHintRows() int {
@@ -261,6 +264,7 @@ func (m *model) clampOptionsScroll() {
 }
 
 func (m *model) selectOptionsCategory(n int) {
+	m.stopOptionsRails()
 	m.optionsCategory=min(len(optionsCategories)-1,max(0,n))
 	m.revealOptionsCategory()
 	m.optionsSelected,m.optionsScroll=0,0
@@ -332,16 +336,20 @@ func (m *model) optionsClick(x,y int) {
 	if x<left {
 		if y<first || y>=first+m.optionsCategoryVisibleRows(){return}
 		if !m.cfg.HideScrollbars && x==left-1 {
-			top,thumb,_:=m.optionsCategoryThumb()
-			pos:=y-first
-			if pos>=top && pos<top+thumb{m.optionsCategoryDragging=true;m.optionsCategoryDragOffset=pos-top}else{m.setOptionsCategoryThumb(pos-thumb/2)}
+			m.clickOptionsRail(1,y-first)
 			return
 		}
 		if index:=y-first+m.optionsCategoryScroll; index>=0 && index<len(optionsCategories){m.selectOptionsCategory(index)}
 		return
 	}
 	if x<=left || x>left+right || y<2{return}
-	if m.optionsHelpTitle!=""{return}
+	if m.optionsHelpTitle!=""{
+		if y>=first && y<first+m.optionsHelpVisibleRows(){
+			if !m.cfg.HideScrollbars && x==left+right{m.clickOptionsRail(2,y-first);return}
+			m.clickOptionsHelpChoice(x-left-1,y-first)
+		}
+		return
+	}
 	rows:=m.optionsRows()
 	if y==1+m.messageHeight() {
 		for i,a:=range m.optionsActions(){start:=optionsActionStart(i); if x-left-1>=start && x-left-1<start+lipgloss.Width(a.label){a.action();return}}
@@ -350,8 +358,7 @@ func (m *model) optionsClick(x,y int) {
 	if y<first || y>=first+m.optionsVisibleRows(){return}
 	m.clampOptionsScroll()
 	if !m.cfg.HideScrollbars && x==left+right {
-		visible:=m.optionsVisibleRows()
-		if len(rows)>visible {top,thumb,track:=scrollbarGeometry(len(rows),visible,visible,m.optionsScroll);pos:=y-first;if pos<top || pos>=top+thumb{m.optionsScroll=scrollbarScrollForThumb(pos-thumb/2,len(rows),visible,track,thumb);m.clampOptionsScroll()}}
+		m.clickOptionsRail(2,y-first)
 		return
 	}
 	i:=y-first+m.optionsScroll
@@ -395,7 +402,6 @@ func (m model) renderOptionsBrowser() string {
 	l:=[]string{m.styles.accent.Render("SETTINGS")}
 	if m.optionsHeaderRows()==2{l=append(l,border.Render(strings.Repeat("─",left)))}
 	categoryVisible:=m.optionsCategoryVisibleRows()
-	categoryTop,categoryThumb,_:=m.optionsCategoryThumb()
 	for j:=0;j<categoryVisible;j++{
 		i:=j+min(m.optionsCategoryScroll,m.maxOptionsCategoryScroll())
 		line:=""
@@ -404,8 +410,7 @@ func (m model) renderOptionsBrowser() string {
 			label:=optionsCategories[i]
 			if i==m.optionsCategory{style=selected;line="› "+label}else{line="  "+label}
 		}
-		glyph:="│"
-		if len(optionsCategories)>categoryVisible && j>=categoryTop && j<categoryTop+categoryThumb{glyph="█"}
+		glyph:=m.optionsRailGlyph(1,j)
 		l=append(l,fitThemeRowWithBackground(style.Render(line),max(0,left-m.scrollbarColumns()),bg)+m.renderScrollbarGlyph(border,glyph))
 	}
 	l=fitThemeRows(l,height,left,bg)
@@ -418,7 +423,6 @@ func (m model) renderOptionsBrowser() string {
 	rows:=m.optionsRows()
 	visible:=m.optionsVisibleRows()
 	scroll:=min(max(0,m.optionsScroll),m.maxOptionsScroll())
-	top,thumb,track:=scrollbarGeometry(len(rows),visible,visible,scroll)
 	for j:=0;j<visible && j+m.optionsHeaderRows()<height;j++ {
 		i:=scroll+j
 		line:=""
@@ -432,8 +436,7 @@ func (m model) renderOptionsBrowser() string {
 			if row.label=="Color" && validUserColor(row.value){valueStyle=style.Foreground(lipgloss.Color(row.value))}
 			line=style.Render(label+strings.Repeat(" ",max(0,start-lipgloss.Width(label))))+valueStyle.Render(value)
 		}
-		glyph:="│"
-		if len(rows)>visible && j<track && j>=top && j<top+thumb {glyph="█"}
+		glyph:=m.optionsRailGlyph(2,j)
 		r=append(r,fitThemeRowWithBackground(line,max(0,right-m.scrollbarColumns()),bg)+m.renderScrollbarGlyph(border,glyph))
 	}
 	if height>=2 {
@@ -546,8 +549,19 @@ func (m *model) openOptionsHelp(index int) {
 func (m *model) optionsRightClick(x,y int) {
 	left,right:=m.optionsColumnWidths()
 	x-=m.themeBrowserContentStartX()
-	if x<=left || x>left+right{return}
 	if m.optionsEditField!=""{return}
+	first:=m.optionsFirstY()
+	if !m.cfg.HideScrollbars {
+		pane:=0
+		if x==left-1{pane=1}else if x==left+right{pane=2}
+		if pane!=0 {
+			_,visible,_:=m.optionsRailData(pane)
+			if y==first{m.setOptionsRailScroll(pane,0);return}
+			if visible>1 && y==first+visible-1{total,_,_:=m.optionsRailData(pane);m.setOptionsRailScroll(pane,total-visible);return}
+			return
+		}
+	}
+	if x<=left || x>left+right{return}
 	if m.optionsHelpTitle!="" {if y>=2 && y<2+m.messageHeight(){m.closeOptionsHelp()};return}
 	if (!m.cfg.HideScrollbars && x==left+right) || y<m.optionsFirstY() || y>=m.optionsFirstY()+m.optionsVisibleRows(){return}
 	m.clampOptionsScroll()
@@ -555,6 +569,7 @@ func (m *model) optionsRightClick(x,y int) {
 }
 
 func (m *model) closeOptionsHelp(){
+	m.stopOptionsRails()
 	m.optionsHelpTitle=""
 	m.optionsHelpScroll=0
 }
@@ -591,12 +606,10 @@ func (m model) renderOptionsHelpRows(width,height int) []string {
 	lines:=m.optionsHelpLines()
 	visible:=m.optionsHelpVisibleRows()
 	scroll:=min(max(0,m.optionsHelpScroll),m.maxOptionsHelpScroll())
-	top,thumb,track:=scrollbarGeometry(len(lines),visible,visible,scroll)
 	for j:=0;j<visible && j+m.optionsHeaderRows()<height;j++{
 		line:=""
 		if i:=j+scroll;i<len(lines){line=m.renderOptionsHelpLine(lines[i],normal)}
-		glyph:="│"
-		if len(lines)>visible && j<track && j>=top && j<top+thumb{glyph="█"}
+		glyph:=m.optionsRailGlyph(2,j)
 		rows=append(rows,fitThemeRowWithBackground(line,max(0,width-m.scrollbarColumns()),bg)+m.renderScrollbarGlyph(border,glyph))
 	}
 	return rows
@@ -694,4 +707,99 @@ func (m *model) reloadOptionsConfig(){
 	if len([]rune(d.Name))>32 || len(strings.Fields(d.Name))!=1 || terminalSafeText(d.Name)!=d.Name{m.optionsStatus="Reload failed: invalid username";return}
 	m.applyOptionsConfig(d)
 	if m.optionsStatus==""{m.optionsStatus="Configuration reloaded."}
+}
+
+// Both panes share the same arrow/track geometry. At one row there is only
+// room for a track; wheel and keyboard navigation remain available.
+func (m model) optionsRailData(pane int)(total,visible,scroll int){
+ if pane==1{return len(optionsCategories),m.optionsCategoryVisibleRows(),m.optionsCategoryScroll}
+ if m.optionsHelpTitle!=""{return len(m.optionsHelpLines()),m.optionsHelpVisibleRows(),m.optionsHelpScroll}
+ return len(m.optionsRows()),m.optionsVisibleRows(),m.optionsScroll
+}
+func (m model) optionsRailGlyph(pane,pos int)string{
+ total,visible,scroll:=m.optionsRailData(pane)
+ if visible>=2{
+  if pos==0{return "^"}
+  if pos==visible-1{return "v"}
+ }
+ if visible<=2{return "│"}
+ top,thumb,_:=scrollbarGeometry(total,visible,visible-2,scroll)
+ if total>visible && pos-1>=top && pos-1<top+thumb{return "█"}
+ return "│"
+}
+func (m *model) setOptionsRailScroll(pane,scroll int){
+ total,visible,_:=m.optionsRailData(pane)
+ scroll=min(max(0,scroll),max(0,total-visible))
+ if pane==1{m.optionsCategoryScroll=scroll}else if m.optionsHelpTitle!=""{m.optionsHelpScroll=scroll}else{m.optionsScroll=scroll}
+}
+func (m *model) scrollOptionsRail(pane,delta int){
+ _,_,scroll:=m.optionsRailData(pane)
+ m.setOptionsRailScroll(pane,scroll+delta)
+}
+func (m *model) clickOptionsRail(pane,pos int){
+ total,visible,scroll:=m.optionsRailData(pane)
+ if total<=visible || visible<2{return}
+ if pos==0 || pos==visible-1{
+  direction:=1;if pos==0{direction=-1}
+  m.scrollOptionsRail(pane,direction*3)
+  m.optionsRailHoldPane=pane
+  m.optionsRailHoldDirection=direction
+  m.optionsRailHoldGeneration++
+  return
+ }
+ top,thumb,track:=scrollbarGeometry(total,visible,visible-2,scroll)
+ pos--
+ if pos>=top && pos<top+thumb{
+  m.optionsRailDragging=pane;m.optionsRailDragOffset=pos-top
+ }else{m.setOptionsRailScroll(pane,scrollbarScrollForThumb(pos-thumb/2,total,visible,track,thumb))}
+}
+func (m *model) dragOptionsRail(y int){
+ pane:=m.optionsRailDragging
+ total,visible,scroll:=m.optionsRailData(pane)
+ _,thumb,track:=scrollbarGeometry(total,visible,visible-2,scroll)
+ m.setOptionsRailScroll(pane,scrollbarScrollForThumb(y-m.optionsFirstY()-1-m.optionsRailDragOffset,total,visible,track,thumb))
+}
+type optionsRailHoldMsg struct{generation int}
+func optionsRailHoldCmd(g int)tea.Cmd{return tea.Tick(120*time.Millisecond,func(time.Time)tea.Msg{return optionsRailHoldMsg{g}})}
+func (m *model) stopOptionsRails(){
+ m.optionsRailDragging=0
+ m.optionsRailHoldDirection=0
+ m.optionsRailHoldGeneration++
+}
+
+// Use the existing row change functions rather than a second mapping of
+// setting fields. Only named choices advertised by expanded help are accepted.
+func (m *model) clickOptionsHelpChoice(x,y int){
+ lines:=m.optionsHelpLines()
+ i:=y+m.optionsHelpScroll
+ if i<0 || i>=len(lines){return}
+ name,_,ok:=strings.Cut(lines[i],":")
+ if !ok || x<0 || x>=lipgloss.Width(name){return}
+ switch name{case "On","Off","Mention","Resize","12-hour","24-hour","Auto","Truecolor","256","16","Monochrome":default:return}
+ target:=strings.ToUpper(name)
+ if optionsEffectBit(m.optionsHelpTitle)!=0{
+  if name=="On"{target="X"}else if name=="Off"{target=""}else{return}
+ }
+ // The displayed value is authoritative. Cycle at most five times, with
+ // rollback if a choice does not belong to this particular setting.
+ before:=m.optionsDraft
+ for n:=0;n<5;n++{
+  found:=false
+  for _,row:=range m.optionsRows(){
+   if row.label!=m.optionsHelpTitle || row.change==nil{continue}
+   found=true
+   current:=strings.ToUpper(strings.Trim(strings.TrimSpace(row.value),"[] "))
+   if current==target{
+    m.closeOptionsHelp()
+    m.optionsStatus="Choice selected; save to apply."
+    return
+   }
+   row.change(1)
+   break
+  }
+  if !found{break}
+ }
+ // The fifth change may be the target on a five-way setting, but the
+ // original value was already checked; restore on any unmatched choice.
+ m.optionsDraft=before
 }

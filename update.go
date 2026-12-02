@@ -56,6 +56,7 @@ func (m model) Update(
 		m.themeDividerDragging = false
 		m.optionsDividerDragging=false
 		m.optionsCategoryDragging=false
+		m.stopOptionsRails()
 		m.stopThemeScrollbarInteractions()
 		m.resizeInput()
 		if m.longReader != nil { m.prepareLongReader() }
@@ -354,7 +355,9 @@ func (m model) Update(
 		if m.optionsOpen && m.longReader == nil && mouse.Button == tea.MouseLeft {
 			if mouse.Y == 0 || (mouse.Y >= 2 && mouse.Y < 2+m.messageHeight()) {
 				oldMode:=normalizeColorMode(m.cfg.ColorMode)
+				oldHold:=m.optionsRailHoldGeneration
 				m.optionsClick(mouse.X, mouse.Y)
+				if m.optionsRailHoldDirection!=0 && oldHold!=m.optionsRailHoldGeneration{return m,optionsRailHoldCmd(m.optionsRailHoldGeneration)}
 				if oldMode!=normalizeColorMode(m.cfg.ColorMode){return m,m.colorProfileCommand()}
 				return m, nil
 			}
@@ -847,6 +850,7 @@ func (m model) Update(
 		m.themeDividerDragging = false
 		m.optionsDividerDragging=false
 		m.optionsCategoryDragging=false
+		m.stopOptionsRails()
 		m.stopThemeScrollbarInteractions()
 		m.splashScrollDragging = false
 		m.splashScrollbarHoldDirection = 0
@@ -939,6 +943,12 @@ func (m model) Update(
 			return m, m.longReaderScrollbarHoldCmd(mouse.generation)
 		}
 		return m, nil
+	case optionsRailHoldMsg:
+		if m.optionsOpen && mouse.generation==m.optionsRailHoldGeneration && m.optionsRailHoldDirection!=0{
+			m.scrollOptionsRail(m.optionsRailHoldPane,m.optionsRailHoldDirection*3)
+			return m,optionsRailHoldCmd(mouse.generation)
+		}
+		return m,nil
 	case scrollbarHoldMsg:
 		if !m.usersOpen && !m.splashOpen && mouse.generation == m.scrollbarHoldGeneration && m.scrollbarHoldDirection != 0 {
 			m.scroll += m.scrollbarHoldDirection * 3
@@ -1456,6 +1466,7 @@ func (m *model) applyMouseMotion(x, y int) {
 	m.mousePositionKnown = true
 
 	if m.optionsOpen && m.optionsDividerDragging{m.setOptionsDivider(x);return}
+	if m.optionsOpen && m.optionsRailDragging!=0{m.dragOptionsRail(y);return}
 	if m.optionsOpen && m.optionsCategoryDragging{m.setOptionsCategoryThumb(y-m.optionsFirstY()-m.optionsCategoryDragOffset);return}
 	if m.themesOpen && m.themeDividerDragging {
 		m.setThemeBrowserDivider(x)

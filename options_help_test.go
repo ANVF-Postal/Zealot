@@ -153,3 +153,30 @@ func TestOptionsRowLayoutExhaustedLabelBudget(t *testing.T){
   if start<=1 && label!=""{t.Fatalf("width %d: exhausted label budget produced %q",width,label)}
  }
 }
+
+func TestHelpChoiceDirectColorMode(t *testing.T){
+ m:=newModel(defaultConfig(),"default",false,nil)
+ m.width,m.height=100,40
+ m.openOptionsBrowser()
+ m.selectOptionsCategory(4)
+ m.optionsDraft.ColorMode="truecolor"
+ for i,row:=range m.optionsRows(){if row.label=="Color mode"{m.openOptionsHelp(i)}}
+ for i,line:=range m.optionsHelpLines(){if strings.HasPrefix(line,"Auto:"){m.clickOptionsHelpChoice(0,i);break}}
+ if normalizeColorMode(m.optionsDraft.ColorMode)!="auto" || m.optionsHelpTitle!=""{t.Fatal("direct choice failed")}
+ if normalizeColorMode(m.cfg.ColorMode)!="auto"{t.Fatal("draft committed prematurely")}
+}
+
+func TestSettingsRailsAndCompactThreshold(t *testing.T){
+ m:=newModel(defaultConfig(),"default",false,nil)
+ m.width,m.height=80,15
+ m.openOptionsBrowser()
+ if m.optionsHeaderRows()!=1{t.Fatal("short menu retained divider")}
+ m.height=16
+ if m.optionsHeaderRows()!=2{t.Fatal("tall menu removed divider")}
+ m.selectOptionsCategory(3)
+ visible:=m.optionsVisibleRows()
+ if m.optionsRailGlyph(2,0)!="^" || m.optionsRailGlyph(2,visible-1)!="v"{t.Fatal("missing arrows")}
+ m.clickOptionsRail(2,visible-1)
+ if m.optionsScroll==0{t.Fatal("down arrow did not scroll")}
+ m.stopOptionsRails()
+}

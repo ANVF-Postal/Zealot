@@ -262,7 +262,7 @@ func (m model) buildCommandsTextRows() []string {
 	return lines
 }
 
-func (m model) commandsHeaderRows() int {if m.messageHeight()<6{return 1};return 3}
+func (m model) commandsHeaderRows() int {if m.messageHeight()<9{return 1};return 3}
 func (m model) commandsVisibleHeight() int {
 	return max(1, m.messageHeight()-m.commandsHeaderRows())
 }
