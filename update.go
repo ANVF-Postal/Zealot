@@ -39,6 +39,7 @@ func isThemeSaveShortcut(key tea.KeyPressMsg) bool {
 func (m model) Update(
 	msg tea.Msg,
 ) (tea.Model, tea.Cmd) {
+	if p,ok:=msg.(tea.ColorProfileMsg);ok{return m.handleColorProfile(p)}
 
 	// -------------------------------------------------------------------------
 	// Window resize
@@ -350,7 +351,9 @@ func (m model) Update(
 		if m.optionsOpen && m.optionsEditField!="" && mouse.Button==tea.MouseLeft && !m.inputSelectionContains(mouse.X,mouse.Y){return m,nil}
 		if m.optionsOpen && m.longReader == nil && mouse.Button == tea.MouseLeft {
 			if mouse.Y == 0 || (mouse.Y >= 2 && mouse.Y < 2+m.messageHeight()) {
+				oldMode:=normalizeColorMode(m.cfg.ColorMode)
 				m.optionsClick(mouse.X, mouse.Y)
+				if oldMode!=normalizeColorMode(m.cfg.ColorMode){return m,m.colorProfileCommand()}
 				return m, nil
 			}
 		}
@@ -1044,7 +1047,10 @@ func (m model) Update(
 				}
 				return m,nil
 			}
-			m.optionsKey(keyMsg.Keystroke()); return m, nil
+			oldMode:=normalizeColorMode(m.cfg.ColorMode)
+			m.optionsKey(keyMsg.Keystroke())
+			if oldMode!=normalizeColorMode(m.cfg.ColorMode){return m,m.colorProfileCommand()}
+			return m,nil
 		}
 		if m.commandsOpen {
 			switch keyMsg.Keystroke() {

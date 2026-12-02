@@ -329,7 +329,7 @@ func (m model) renderCommandsBrowser() string {
 		default: return "│"
 		}
 	}
-	rows := []string{padANSIToWidth(tabRim,width,fill)+railStyle.Render("^")}
+	rows := []string{padANSIToWidth(tabRim,width,fill)+m.renderScrollbarGlyph(railStyle,"^")}
 	if height > 1 {
 		rows=append(rows,padANSIToWidth(tabFace,width,fill)+m.renderScrollbarGlyph(railStyle,railAt(0,false)))
 	}

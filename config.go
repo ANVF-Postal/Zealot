@@ -28,6 +28,7 @@ type Theme struct {
 }
 
 type Config struct {
+	ColorMode string
 	HideScrollbars bool
 	KeepFXRunningInMenus bool
 	HideKeyboardShortcuts bool
@@ -173,6 +174,8 @@ func parseConfigData(data []byte) Config {
 			if v,err:=strconv.ParseBool(value);err==nil{cfg.KeepFXRunningInMenus=!v}
 		case "show_scrollbars":
 			if v,err:=strconv.ParseBool(value);err==nil{cfg.HideScrollbars=!v}
+		case "color_mode":
+			cfg.ColorMode=normalizeColorMode(value)
 		case "name":
 			cfg.Name = value
 		case "user_color":
@@ -296,6 +299,9 @@ show_scrollbars = true
 # Control background ChatFX simulation while a menu is open. Effect durations continue to elapse.
 pause_fx_in_menus = true
 
+# Terminal color profile: auto, truecolor, 256, 16, or monochrome.
+color_mode = "auto"
+
 name = "Anonymous"
 
 user_color = "#7CFFCB"
@@ -381,6 +387,7 @@ func themeConfigFileValues(theme Theme) []configFileEntry {
 
 func configFileValues(cfg Config) []configFileEntry {
 	entries := []configFileEntry{
+		{key:"color_mode",value:strconv.Quote(normalizeColorMode(cfg.ColorMode))},
 		{key:"show_scrollbars",value:strconv.FormatBool(!cfg.HideScrollbars)},
 		{key:"pause_fx_in_menus",value:strconv.FormatBool(!cfg.KeepFXRunningInMenus)},
 		{key:"show_keyboard_shortcuts",value:strconv.FormatBool(!cfg.HideKeyboardShortcuts)},

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/charmbracelet/colorprofile"
 	"time"
 
 	"charm.land/bubbles/v2/textarea"
@@ -13,6 +14,10 @@ import (
 // -----------------------------------------------------------------------------
 
 type model struct {
+	terminalColorProfile colorprofile.Profile
+	terminalColorProfileKnown bool
+	requestedColorProfile colorprofile.Profile
+	colorProfileRequestPending bool
 	cfg          Config
 	room         string
 	roomExplicit   bool

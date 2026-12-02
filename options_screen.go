@@ -115,7 +115,7 @@ func (m *model) optionsRows() []optionsRow {
 		rows = []optionsRow{{label:"Enable ChatFX",value:optionsToggle(!d.FXDisabled),change:func(_ int){d.FXDisabled=!d.FXDisabled}},{label:"Pause effects in menus",value:optionsToggle(!d.KeepFXRunningInMenus),change:func(_ int){d.KeepFXRunningInMenus=!d.KeepFXRunningInMenus}},{label:"Suppress launch messages",value:optionsToggle(d.FXSuppressLaunchMessages),change:func(_ int){d.FXSuppressLaunchMessages=!d.FXSuppressLaunchMessages}},{label:"Animation FPS",value:fmt.Sprintf("[-] %d [+]",d.FXFPS),change:func(n int){d.FXFPS=min(chatFXMaxFPS,max(1,d.FXFPS+n))}}}
 		for _,name:=range optionsEffects {bit:=optionsEffectBit(name);value:="[x]";if d.FXBlocked&bit!=0{value="[ ]"};rows=append(rows,optionsRow{label:name,value:value,change:func(_ int){d.FXBlocked^=bit}})}
 	case 4:
-		rows = []optionsRow{{label:"Mouse support",value:optionsToggle(!d.DisableMouse),change:func(_ int){d.DisableMouse=!d.DisableMouse}},{},{label:"Configuration path", value:configPath()},{label:"Reload configuration",value:"[Reload]",action:m.reloadOptionsConfig}}
+		rows = []optionsRow{{label:"Mouse support",value:optionsToggle(!d.DisableMouse),change:func(_ int){d.DisableMouse=!d.DisableMouse}},{},{label:"Color mode",value:colorModeLabel(d.ColorMode),change:func(n int){d.ColorMode=nextColorMode(d.ColorMode,n)}},{},{label:"Configuration path", value:configPath()},{label:"Reload configuration",value:"[Reload]",action:m.reloadOptionsConfig}}
 	}
 	return rows
 }
@@ -145,6 +145,7 @@ func (m *model) optionsActions() []optionsRow {
 		d.DisableCursorBlink=false
 		d.HideKeyboardShortcuts=false
 		d.HideScrollbars=false
+		d.ColorMode=defaults.ColorMode
 		d.KeepFXRunningInMenus=false
 		d.FXDisabled=false
 		d.FXSuppressLaunchMessages=false
@@ -425,6 +426,7 @@ func optionsHelp(label string) settingHelp {
 	case "/long Shift + Enter send": return settingHelp{"Use Enter for paragraphs in /long.","Choose how to write paragraphs and send long messages. This only changes /long drafts. Ctrl+N always inserts a newline (Ctrl+J also works), and clicking Send still sends.\n\nOn: Enter inserts a newline. Shift+Enter sends the message.\n\nOff: Enter sends the message. Shift+Enter inserts a newline."}
 	case "Highlight mentions": return settingHelp{"Highlight the background of mentions.","Control the background of messages mentioning you. Inline @username colors and notification bells are unaffected.\n\nOn: Use the theme's mention highlight background.\n\nOff: Use the normal chat background."}
 	case "Hide compact timestamps": return settingHelp{"Hide times in compact mode only.","Control timestamp visibility specifically in compact chat layout. The global Show timestamps setting takes precedence.\n\nOn: Hide timestamps while compact mode is active.\n\nOff: Keep timestamps visible in compact mode when Show timestamps is enabled."}
+	case "Color mode":return settingHelp{"Choose the terminal color profile.","Override automatic terminal color detection without changing your stored theme or username colors. Save applies the selected output profile immediately.\n\nAuto: Use the detected terminal profile.\n\nTruecolor: Use full 24-bit RGB colors.\n\n256: Reduce colors to the terminal 256-color palette.\n\n16: Reduce colors to the basic 16-color palette.\n\nMonochrome: Use the terminal default foreground and background, retaining text attributes."}
 	case "Mouse support": return settingHelp{"Enable terminal mouse input.","Control terminal mouse reporting. To recover without a mouse, press Ctrl+, to open Settings, Tab to Advanced, then Enter to toggle Mouse support and Ctrl+S to save.\n\nOn: Enable clicks, scrolling, dragging, selection and hover.\n\nOff: Disable mouse input. Keyboard shortcuts remain available."}
 	case "Compact mode": return settingHelp{"Choose when compact chat layout is used.","Choose when Zealot uses its space-saving chat layout, including short reply badges, compact whispers and poll results.\n\nOn: Always use compact formatting and remove side borders.\n\nOff: Prefer normal formatting. Extremely narrow windows may still require a compact fallback.\n\nResize: Automatically use compact formatting at 48 columns or below; side borders disappear at 49 columns."}
 	case "Confirm Quit click": return settingHelp{"Require a second Quit click.","Choose whether clicking the footer's Quit button requires confirmation. Keyboard quit shortcuts are unaffected.\n\nOn: Require a second click to quit.\n\nOff: Quit immediately when clicked."}
@@ -580,7 +582,7 @@ func optionsCompactLabel(c Config) string {
 
  // Style only the choice name, preserving the normal description and colon.
 func (m model) renderOptionsHelpLine(line string,normal lipgloss.Style) string {
-	for _,name:=range []string{"On","Off","Mention","Resize","12-hour","24-hour"}{
+	for _,name:=range []string{"On","Off","Mention","Resize","12-hour","24-hour","Auto","Truecolor","256","16","Monochrome"}{
 		if strings.HasPrefix(line,name+":"){
 			return normal.Foreground(lipgloss.Color(m.cfg.Theme.AccentColor)).Render(name)+normal.Render(line[len(name):])
 		}

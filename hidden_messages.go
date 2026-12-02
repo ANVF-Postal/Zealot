@@ -200,7 +200,7 @@ func (m model) renderLongReaderPanel() string {
 	headerWidth := max(0, contentWidth-closeWidth)
 	header = truncateANSI(m.styles.accent.Render(header), headerWidth)
 	header = padANSIToWidth(header, headerWidth, fill)
-	rows := []string{header + m.styles.accent.Render(closeText) + railStyle.Render("^")}
+	rows := []string{header + m.styles.accent.Render(closeText) + m.renderScrollbarGlyph(railStyle,"^")}
 	thumbTop, thumbHeight, trackHeight := m.longReaderScrollbarThumb()
 	// The spacer is a real row in the scrollbar track. It must receive
 	// the first thumb cell when the reader is scrolled to the top, just as
