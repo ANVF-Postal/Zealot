@@ -119,7 +119,7 @@ func terminalRevealCount(text string,elapsed time.Duration) int {
 }
 
 func (m model) terminalEnabled() bool {
-    if m.fxDisabled || m.fxTerminalMuted {return false}
+    if m.fxDisabled || m.fxTerminalMuted || m.cfg.FXBlocked&optionsEffectBit("terminal")!=0 {return false}
     now:=time.Now()
     local:=!m.terminalLocalUntil.IsZero() && now.Before(m.terminalLocalUntil)
     room:=!m.terminalRoomUntil.IsZero() && now.Before(m.terminalRoomUntil)
@@ -129,6 +129,7 @@ func (m model) terminalEnabled() bool {
 // Cursor wrapping is determined from the fully rendered message, not the
 // final rune alone. This handles compact layouts and viewport resizing.
 func (m model) terminalCursorNeedsWrap(packet Packet,width int) bool {
+	if m.hidesFXLaunchNotice(packet){return false}
     if !m.terminalEnabled() || len(m.terminalReveals)==0 {return false}
     latest:=m.terminalLatestMessage()
     if latest<0 || latest>=len(m.messages) || width<1 {return false}
@@ -143,7 +144,7 @@ func (m model) terminalCursorNeedsWrap(packet Packet,width int) bool {
     ranges:=m.terminalBodyRanges(packet,lines)
     for i:=len(ranges)-1;i>=0;i-- {
         if ranges[i].End>ranges[i].Start {
-            return ranges[i].End>=chatContentWidth(width)
+            return ranges[i].End>=m.chatContentWidth(width)
         }
     }
     return false
@@ -173,6 +174,7 @@ func (m *model) terminalClearReveals() {
 }
 
 func (m *model) terminalTrackMessage(packet Packet) {
+	if m.hidesFXLaunchNotice(packet){return}
     if !m.terminalEnabled() {return}
     // Type newly arrived chat, actions and system messages, but not old
     // history, rich interactive artwork, polls, or command/result UI.
@@ -336,7 +338,7 @@ func (m model) terminalBodyRanges(packet Packet,lines []string) []messageBodyRan
         return m.messageBodyRangesForLineCount(packet,m.width,len(lines))
     }
     ranges:=make([]messageBodyRange,len(lines))
-    contentWidth:=chatContentWidth(m.width)
+    contentWidth:=m.chatContentWidth(m.width)
     prefix:=fmt.Sprintf("[%s] ",packet.Time.Local().Format("15:04"))
     if packet.Type=="me" {
         prefix=fmt.Sprintf("[%s] * %s ",packet.Time.Local().Format("15:04"),packet.User.Name)
@@ -424,7 +426,7 @@ func (m model) renderTerminalRows(visible []string,globalStart int) {
             }
         }
         if lastRow<globalStart || lastRow>=globalStart+len(visible) {continue}
-        contentWidth:=chatContentWidth(m.width)
+        contentWidth:=m.chatContentWidth(m.width)
         if lastColumn>=contentWidth {continue} // no spare cell: must wrap
         if lastColumn>=0 {
             visible[lastRow-globalStart]=terminalCursorAtEnd(

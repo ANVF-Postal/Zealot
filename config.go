@@ -28,11 +28,39 @@ type Theme struct {
 }
 
 type Config struct {
+	ColorMode string
+	HideScrollbars bool
+	KeepFXRunningInMenus bool
+	HideKeyboardShortcuts bool
+	DisableCursorBlink bool
+	ConfirmLongSend bool
+	DisableHoverHighlight bool
+	SuppressRainbow bool
 	Name             string
 	UserColor        string
 	Bell             bool
+	BellMention bool
+	HideTimestamps bool
+	TwelveHourTime bool
+	TimeOffsetMinutes int
+	DisableMentionHighlight bool
+	MonochromeNames bool
+	QuitWithoutConfirm bool
+	ShowStartupSplash bool
+	FixedSplashLogo bool
+	ZealotLogo int
+	LinesPerScroll int
+	CompactMode string
+	HideCompactTimestamps bool
+	DisableMouse bool
+	FXDisabled bool
+	FXSuppressLaunchMessages bool
+	FXFPS int
+	FXBlocked uint16
 	InputHeight      int
 	AdaptiveHeight   bool
+	AdaptOnlyLong bool
+	LongShiftEnterSend bool
 	HeightMaxPercent int
 	Theme
 }
@@ -54,6 +82,8 @@ func defaultConfig() Config {
 	return Config{
 		Name:             "Anonymous",
 		Bell:             true,
+		FXFPS: chatFXDefaultFPS,
+		LinesPerScroll: 3,
 		InputHeight:      1,
 		AdaptiveHeight:   false,
 		HeightMaxPercent: 30,
@@ -101,6 +131,15 @@ func loadConfig() (Config, error) {
 		return cfg, err
 	}
 
+	cfg=parseConfigData(data)
+	if err := ensureThemeColorsInConfig(path, data, cfg.Theme); err != nil {return cfg,err}
+	if err := ensureThemeLibrary(); err != nil {return cfg,err}
+	return cfg,nil
+}
+
+// parseConfigData shares startup parsing with the read-only reload action.
+func parseConfigData(data []byte) Config {
+	cfg:=defaultConfig()
 	for _, line := range strings.Split(string(data), "\n") {
 		line = strings.TrimSpace(line)
 		if comment := tomlCommentOffset(line); comment >= 0 {
@@ -121,6 +160,22 @@ func loadConfig() (Config, error) {
 		value = strings.Trim(value, `"`)
 
 		switch key {
+		case "suppress_rainbow_colors":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.SuppressRainbow=v}
+		case "highlight_hovered_messages":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.DisableHoverHighlight=!v}
+		case "confirm_long_send":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.ConfirmLongSend=v}
+		case "cursor_blinking":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.DisableCursorBlink=!v}
+		case "show_keyboard_shortcuts":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.HideKeyboardShortcuts=!v}
+		case "pause_fx_in_menus":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.KeepFXRunningInMenus=!v}
+		case "show_scrollbars":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.HideScrollbars=!v}
+		case "color_mode":
+			cfg.ColorMode=normalizeColorMode(value)
 		case "name":
 			cfg.Name = value
 		case "user_color":
@@ -142,9 +197,47 @@ func loadConfig() (Config, error) {
 		case "selection_background_color":
 			cfg.Theme.SelectionBackgroundColor = value
 		case "bell":
-			if enabled, err := strconv.ParseBool(value); err == nil {
-				cfg.Bell = enabled
-			}
+			if strings.EqualFold(value,"mention") {cfg.Bell=true;cfg.BellMention=true
+			} else if enabled,err:=strconv.ParseBool(value);err==nil {cfg.Bell=enabled;cfg.BellMention=false}
+		case "show_timestamps":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.HideTimestamps=!v}
+		case "timestamp_12_hour":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.TwelveHourTime=v}
+		case "timestamp_offset_minutes":
+			if v,err:=strconv.Atoi(value);err==nil{cfg.TimeOffsetMinutes=min(1439,max(-1439,v))}
+		case "monochrome_names":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.MonochromeNames=v}
+		case "adapt_only_long":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.AdaptOnlyLong=v}
+		case "long_shift_enter_send":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.LongShiftEnterSend=v}
+		case "highlight_mentions":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.DisableMentionHighlight=!v}
+		case "confirm_quit":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.QuitWithoutConfirm=!v}
+		case "compact_hide_timestamps":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.HideCompactTimestamps=v}
+		case "mouse_support":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.DisableMouse=!v}
+		case "compact_mode":
+			switch strings.ToLower(value){case "on","off","resize":cfg.CompactMode=strings.ToLower(value)}
+		case "lines_per_scroll":
+			if v, err := strconv.Atoi(value); err == nil { cfg.LinesPerScroll = min(99,max(1,v)) }
+		case "show_startup_splash":
+			if v,err:=strconv.ParseBool(value);err==nil {cfg.ShowStartupSplash=v}
+		case "Zealot_logo", "zealot_logo":
+			if v,err:=strconv.Atoi(value);err==nil{cfg.ZealotLogo=min(max(0,v),len(splashLogos)-1)}
+		case "random_splash_logo":
+			if v,err:=strconv.ParseBool(value);err==nil {cfg.FixedSplashLogo=!v}
+		case "chatfx_suppress_launch_messages":
+			if v,err:=strconv.ParseBool(value);err==nil{cfg.FXSuppressLaunchMessages=v}
+		case "chatfx_enabled":
+			if v,err:=strconv.ParseBool(value);err==nil {cfg.FXDisabled=!v}
+		case "chatfx_fps":
+			if v,err:=strconv.Atoi(value);err==nil && v>=1 && v<=chatFXMaxFPS {cfg.FXFPS=v}
+		case "chatfx_blocked":
+			cfg.FXBlocked=0
+			for _,name:=range strings.Split(value,","){cfg.FXBlocked|=optionsEffectBit(strings.TrimSpace(name))}
 		case "input_height":
 			if height, err := strconv.Atoi(value); err == nil {
 				cfg.InputHeight = height
@@ -177,46 +270,86 @@ func loadConfig() (Config, error) {
 		cfg.Name = "Anonymous"
 	}
 
-	if err := ensureThemeColorsInConfig(path, data, cfg.Theme); err != nil {
-		return cfg, err
-	}
-	if err := ensureThemeLibrary(); err != nil {
-		return cfg, err
-	}
-	return cfg, nil
+	return cfg
 }
 
 func defaultConfigFile() string {
-	return `# Zealot configuration
-#
-# Colors may be ANSI colors ("12"), 256-color numbers,
-# or hexadecimal colors ("#7CFFCB").
-
-name = "Anonymous"
-
-user_color = "#7CFFCB"
-
-bell = true
-
-# Minimum visible text rows in the composer (1-8).
-input_height = 1
-
-# Grow the composer as you type (true/false).
-adaptive_height = false
-
-# Maximum share of terminal height used by the composer (1-100).
-height_max_percent = 30
-
-# Main theme palette.
-background = "#111318"
-text_color = "#E6E6E6"
-border_color = "#444B5A"
-accent_color = "#7C5CFC"
-hover_text_color = "#F9F871"
-muted_text_color = "#707786"
-mention_background_color = "#3C3622"
-selection_background_color = "#3D5275"
-`
+	// Generate values from the same defaults and serializer used when saving.
+	// Comment headings are intentionally not TOML tables: existing flat keys
+	// remain compatible with older clients and hand-edited configurations.
+	values := make(map[string]string)
+	for _, entry := range configFileValues(defaultConfig()) {
+		values[entry.key] = entry.value
+	}
+	var out strings.Builder
+	out.WriteString("# Zealot configuration\n#\n# Colors may be ANSI colors (\"12\"), 256-color numbers,\n# or hexadecimal colors (\"#7CFFCB\").\n")
+	writeSection := func(name string) {
+		fmt.Fprintf(&out, "\n#================\n# %s\n#================\n\n", name)
+	}
+	writeSetting := func(key, comment string) {
+		if comment != "" {fmt.Fprintf(&out,"# %s\n",comment)}
+		fmt.Fprintf(&out,"%s = %s\n",key,values[key])
+	}
+	writeSection("GENERAL")
+	writeSetting("name", "Your display name.")
+	writeSetting("user_color", "Your username color.")
+	out.WriteByte('\n')
+	writeSetting("show_startup_splash", "Open the splash screen at startup.")
+	writeSetting("random_splash_logo", "Rotate the splash logo instead of keeping a fixed one.")
+	writeSetting("Zealot_logo", fmt.Sprintf("Saved splash logo index: 0-%d (%d available logos; used when random_splash_logo is false).", max(0,len(splashLogos)-1),len(splashLogos)))
+	out.WriteByte('\n')
+	writeSetting("lines_per_scroll", "Number of rows moved per mousewheel event (1-99).")
+	out.WriteByte('\n')
+	writeSetting("show_keyboard_shortcuts", "Control the footer containing keyboard hints and clickable controls.")
+	writeSetting("show_scrollbars", "Show scrollbars in chat and menus; wheel and keyboard scrolling remain available.")
+	out.WriteByte('\n')
+	writeSetting("compact_mode", "Compact chat layout: on, off, or resize (automatic at 48 columns).")
+	writeSetting("compact_hide_timestamps", "Hide timestamps only while compact chat mode is active.")
+	writeSection("CHAT")
+	writeSetting("bell", "Notification bell: true, false, or \"mention\".")
+	out.WriteByte('\n')
+	writeSetting("show_timestamps", "Show message timestamps in chat.")
+	writeSetting("timestamp_12_hour", "Use a 12-hour clock instead of a 24-hour clock.")
+	writeSetting("timestamp_offset_minutes", "Signed adjustment to local time in minutes (-1439 to 1439).")
+	out.WriteByte('\n')
+	writeSetting("highlight_mentions", "Highlight the background of messages mentioning you.")
+	writeSetting("highlight_hovered_messages", "Control pointer-driven message highlighting.")
+	out.WriteByte('\n')
+	writeSetting("suppress_rainbow_colors", "Display rainbow messages in normal text colors.")
+	writeSetting("monochrome_names", "Display usernames in the local theme accent rather than their individual colors.")
+	out.WriteByte('\n')
+	writeSetting("confirm_quit", "Require confirmation when clicking Quit.")
+	writeSection("COMPOSER")
+	writeSetting("input_height", "Minimum visible text rows in the composer (1-8).")
+	writeSetting("adaptive_height", "Grow the composer as you type (true/false).")
+	writeSetting("height_max_percent", "Maximum share of terminal height used by the composer (1-100).")
+	writeSetting("adapt_only_long", "Restrict adaptive composer height to /long drafts (requires adaptive_height).")
+	out.WriteByte('\n')
+	writeSetting("confirm_long_send", "Require confirmation when clicking Send for a long message.")
+	writeSetting("long_shift_enter_send", "For /long drafts, Enter inserts a newline and Shift+Enter sends.")
+	out.WriteByte('\n')
+	writeSetting("cursor_blinking", "Control the composer cursor animation.")
+	writeSection("CHATFX")
+	writeSetting("chatfx_enabled", "Display ChatFX animations locally.")
+	writeSetting("pause_fx_in_menus", "Control background ChatFX simulation while a menu is open. Effect durations continue to elapse.")
+	writeSetting("chatfx_suppress_launch_messages", "Hide ChatFX launch notices locally without disabling animations.")
+	writeSetting("chatfx_fps", "Target ChatFX rendering frames per second.")
+	out.WriteByte('\n')
+	writeSetting("chatfx_blocked", "Comma-separated list of locally blocked ChatFX effects (empty allows all).")
+	writeSection("ADVANCED")
+	writeSetting("mouse_support", "Enable terminal mouse input. Ctrl+, opens Settings even when disabled.")
+	out.WriteByte('\n')
+	writeSetting("color_mode", "Terminal color profile: auto, truecolor, 256, 16, or monochrome.")
+	writeSection("THEME")
+	writeSetting("background", "Main theme palette.")
+	writeSetting("text_color", "")
+	writeSetting("border_color", "")
+	writeSetting("accent_color", "")
+	writeSetting("hover_text_color", "")
+	writeSetting("muted_text_color", "")
+	writeSetting("mention_background_color", "")
+	writeSetting("selection_background_color", "")
+	return out.String()
 }
 
 // configFileValues returns every setting managed by Config in stable file order.
@@ -239,10 +372,37 @@ func configFileValues(cfg Config) []configFileEntry {
 	entries := []configFileEntry{
 		{key: "name", value: strconv.Quote(cfg.Name)},
 		{key: "user_color", value: strconv.Quote(cfg.UserColor)},
-		{key: "bell", value: strconv.FormatBool(cfg.Bell)},
+		{key:"show_startup_splash",value:strconv.FormatBool(cfg.ShowStartupSplash)},
+		{key:"random_splash_logo",value:strconv.FormatBool(!cfg.FixedSplashLogo)},
+		{key:"Zealot_logo",value:strconv.Itoa(cfg.ZealotLogo)},
+		{key:"lines_per_scroll",value:strconv.Itoa(cfg.scrollLines())},
+		{key:"show_keyboard_shortcuts",value:strconv.FormatBool(!cfg.HideKeyboardShortcuts)},
+		{key:"show_scrollbars",value:strconv.FormatBool(!cfg.HideScrollbars)},
+		{key:"compact_mode",value:strconv.Quote(cfg.compactModeValue())},
+		{key:"compact_hide_timestamps",value:strconv.FormatBool(cfg.HideCompactTimestamps)},
+		{key: "bell", value: optionsBellValue(cfg)},
+		{key:"show_timestamps",value:strconv.FormatBool(!cfg.HideTimestamps)},
+		{key:"timestamp_12_hour",value:strconv.FormatBool(cfg.TwelveHourTime)},
+		{key:"timestamp_offset_minutes",value:strconv.Itoa(cfg.TimeOffsetMinutes)},
+		{key:"highlight_mentions",value:strconv.FormatBool(!cfg.DisableMentionHighlight)},
+		{key:"highlight_hovered_messages",value:strconv.FormatBool(!cfg.DisableHoverHighlight)},
+		{key:"suppress_rainbow_colors",value:strconv.FormatBool(cfg.SuppressRainbow)},
+		{key:"monochrome_names",value:strconv.FormatBool(cfg.MonochromeNames)},
+		{key:"confirm_quit",value:strconv.FormatBool(!cfg.QuitWithoutConfirm)},
 		{key: "input_height", value: strconv.Itoa(cfg.InputHeight)},
 		{key: "adaptive_height", value: strconv.FormatBool(cfg.AdaptiveHeight)},
 		{key: "height_max_percent", value: strconv.Itoa(cfg.HeightMaxPercent)},
+		{key:"adapt_only_long",value:strconv.FormatBool(cfg.AdaptOnlyLong)},
+		{key:"confirm_long_send",value:strconv.FormatBool(cfg.ConfirmLongSend)},
+		{key:"long_shift_enter_send",value:strconv.FormatBool(cfg.LongShiftEnterSend)},
+		{key:"cursor_blinking",value:strconv.FormatBool(!cfg.DisableCursorBlink)},
+		{key:"chatfx_enabled",value:strconv.FormatBool(!cfg.FXDisabled)},
+		{key:"pause_fx_in_menus",value:strconv.FormatBool(!cfg.KeepFXRunningInMenus)},
+		{key:"chatfx_suppress_launch_messages",value:strconv.FormatBool(cfg.FXSuppressLaunchMessages)},
+		{key:"chatfx_fps",value:strconv.Itoa(cfg.FXFPS)},
+		{key:"chatfx_blocked",value:strconv.Quote(optionsBlockedEffects(cfg.FXBlocked))},
+		{key:"mouse_support",value:strconv.FormatBool(!cfg.DisableMouse)},
+		{key:"color_mode",value:strconv.Quote(normalizeColorMode(cfg.ColorMode))},
 	}
 	return append(entries, themeConfigFileValues(cfg.Theme)...)
 }
@@ -255,6 +415,7 @@ type configFileEntry struct {
 // configKeyCanonical maps older setting names onto their current Config field.
 func configKeyCanonical(key string) string {
 	switch key {
+	case "zealot_logo": return "Zealot_logo"
 	case "adaptive_input":
 		return "adaptive_height"
 	case "input_max_percent":
@@ -366,6 +527,7 @@ func updateConfigValues(contents string, entries []configFileEntry) string {
 		}
 		output.WriteString("# Settings added by Zealot.\n")
 		for _, entry := range missing {
+			if comment:=configSettingComment(entry.key);comment!=""{output.WriteString(comment+"\n")}
 			output.WriteString(entry.key)
 			output.WriteString(" = ")
 			output.WriteString(entry.value)
@@ -508,4 +670,25 @@ func ensureThemeColorsInConfig(path string, contents []byte, theme Theme) error 
 		}
 	}
 	return nil
+}
+
+// A zero-value Config (including older test fixtures) keeps the historic default.
+func (cfg Config) scrollLines() int {
+	if cfg.LinesPerScroll == 0 {return 3}
+	return min(99,max(1,cfg.LinesPerScroll))
+}
+
+func (cfg Config) compactModeValue() string {
+	switch cfg.CompactMode {case "on","off":return cfg.CompactMode;default:return "resize"}
+}
+func (m model) compactMode(width int) bool {
+	switch m.cfg.compactModeValue(){case "on":return true;case "off":return false;default:return width<=48}
+}
+
+func configSettingComment(key string) string {
+	lines:=strings.Split(defaultConfigFile(),"\n")
+	for i,line:=range lines{
+		if strings.HasPrefix(line,key+" = ") && i>0 && strings.HasPrefix(lines[i-1],"# "){return lines[i-1]}
+	}
+	return ""
 }

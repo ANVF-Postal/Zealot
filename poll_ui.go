@@ -15,7 +15,7 @@ func (m model) pollLayout(packet Packet, width int) ([]string, []int) {
 		return []string{"[POLL] Invalid poll"}, []int{0}
 	}
 	p := packet.Poll
-	w := max(1, chatContentWidth(width))
+	w := max(1, m.chatContentWidth(width))
 	rows := make([]string, 0, len(p.Options)*3+8)
 	options := make([]int, 0, len(p.Options)*3+8)
 	add := func(text string, choice int) {
@@ -24,7 +24,7 @@ func (m model) pollLayout(packet Packet, width int) ([]string, []int) {
 	}
 	kind := "POLL"
 	if p.Multi { kind = "MULTIPOLL" }
-	header := fmt.Sprintf("[%s] [%s #%s] %s asks:", packet.Time.Local().Format("15:04"), kind, p.ID, terminalSafeText(packet.User.Name))
+	header := fmt.Sprintf("%s[%s #%s] %s asks:", m.timestampPrefix(packet.Time,width), kind, p.ID, terminalSafeText(packet.User.Name))
 	for _, line := range wrapANSIHardLine(header, w) { add(line, 0) }
 	for _, line := range wrapANSIHardLine(terminalSafeText(p.Question), w) { add(line, 0) }
 	add("", 0)
@@ -32,7 +32,7 @@ func (m model) pollLayout(packet Packet, width int) ([]string, []int) {
 	// Compact polls show choices only. Once results are visible, each choice
 	// receives a full-width, consistently aligned bar underneath its label.
 	// Very narrow terminals retain the percentage-only compact presentation.
-	expanded := p.ResultsVisible && width > 48 && w >= 40
+	expanded := p.ResultsVisible && !m.compactMode(width) && w >= 40
 	for i, option := range p.Options {
 		choice := i+1
 		selected := p.Choice == choice
@@ -110,7 +110,7 @@ func (m model) pollLayout(packet Packet, width int) ([]string, []int) {
 func (m model) renderPollLines(packet Packet, width int) []string {
 	rows,choices := m.pollLayout(packet,width)
 	bg := m.messageBackground(packet)
-	w := chatContentWidth(width)
+	w := m.chatContentWidth(width)
 	rowFill := lipgloss.NewStyle().Width(w).Background(bg)
 	plain := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.TextColor)).Background(bg)
 	accent := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.AccentColor)).Background(bg).Bold(true)
@@ -119,10 +119,10 @@ func (m model) renderPollLines(packet Packet, width int) []string {
 	rendered := make([]string,len(rows))
 	headerRows := []string(nil)
 	if packet.Poll != nil {
-		nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(packet.User.Color)).Background(bg).Bold(true)
+		nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.displayUsernameColor(packet.User.Color))).Background(bg).Bold(true)
 		kind := "POLL"
 		if packet.Poll.Multi { kind="MULTIPOLL" }
-		styledHeader := muted.Render("["+packet.Time.Local().Format("15:04")+"] ") +
+		styledHeader := muted.Render(m.timestampPrefix(packet.Time,width)) +
 			accent.Render("["+kind+" #"+packet.Poll.ID+"] ") +
 			nameStyle.Render(terminalSafeText(packet.User.Name)) +
 			plain.Render(" asks:")
@@ -196,7 +196,7 @@ func (m *model) applyPollSnapshot(packet Packet) {
 func (m model) pollOptionAt(x,y int) (string,int) {
 	if m.usersOpen || m.splashOpen || m.width<1 {return "",0}
 	left:=0
-	if !narrowBordersHidden(m.width) {left=1}
+	if !m.sideBordersHidden(m.width) {left=1}
 	if x<left || x>=m.chatScrollbarX() {return "",0}
 	height:=max(1,m.messageHeight()-1)
 	if y<2 || y>=2+height {return "",0}

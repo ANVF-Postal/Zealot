@@ -43,6 +43,7 @@ type Packet struct {
 	User       User      `json:"user,omitempty"`
 	Text       string    `json:"text,omitempty"`
 	FX string `json:"fx,omitempty"`
+	FXLaunchNotice bool `json:"fx_launch_notice,omitempty"`
 	FXSeconds int `json:"fx_seconds,omitempty"`
 	FXUntil time.Time `json:"fx_until,omitempty"`
 	ColorBefore string `json:"color_before,omitempty"`

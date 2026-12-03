@@ -6,6 +6,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 )
 
 // sendCurrentMessage is shared by Enter and the clickable footer action.
@@ -18,6 +20,7 @@ func (m *model) sendCurrentMessage() {
 	sent := m.sendMessage(text, m.replyTargetID)
 	m.input.Reset()
 	m.input.CharLimit = maxMessage
+	if m.cfg.AdaptOnlyLong {m.resizeInput()}
 	if sent && m.replyTargetID != "" {
 		m.cancelReply()
 	}
@@ -316,3 +319,23 @@ func (m *model) sendMessage(text string, replyTo string) bool {
 
 // splashRows builds the splash content at the current terminal width. The
 // fixed-width block lettering spans 74 columns and is centered in the
+
+ // Long draft detection follows the command parser, including whitespace and case.
+func (m model) longComposerDraft() bool {
+	if m.themeEditField!="" || m.themePackNaming || m.optionsEditField!=""{return false}
+	if m.replyTargetID!="" {
+		if p,ok:=m.messageByID[m.replyTargetID];ok && p.Type=="whisper_result"{return false}
+	}
+	draft:=strings.TrimLeftFunc(m.input.Value(),unicode.IsSpace)
+	if len(draft)<5 || !strings.EqualFold(draft[:5],"/long"){return false}
+	if len(draft)==5{return true}
+	r,_:=utf8.DecodeRuneInString(draft[5:]);return unicode.IsSpace(r)
+}
+
+func (m model) adaptiveComposerActive() bool {
+	return m.cfg.AdaptiveHeight && (!m.cfg.AdaptOnlyLong || m.longComposerDraft())
+}
+
+func (m model) longSendUsesShiftEnter() bool {
+	return m.cfg.LongShiftEnterSend && m.longComposerDraft()
+}

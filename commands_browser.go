@@ -132,18 +132,18 @@ func (m model) commandsTabsOverflow() bool {
 	for _, label := range handbookTabLabels() {
 		total += commandsTabWidth(label)
 	}
-	return total > chatContentWidth(m.width)
+	return total > m.chatContentWidth(m.width)
 }
 
 func (m model) commandsNavigationAt(x, y int) int {
-	if !m.commandsOpen || !m.commandsTabsOverflow() || (y != 2 && y != 3) {
+	if !m.commandsOpen || !m.commandsTabsOverflow() || (y != 2 && (m.commandsHeaderRows()==1 || y != 3)) {
 		return 0
 	}
 	left := 0
-	if !narrowBordersHidden(m.width) {
+	if !m.sideBordersHidden(m.width) {
 		left = 1
 	}
-	contentWidth := chatContentWidth(m.width)
+	contentWidth := m.chatContentWidth(m.width)
 	overlayWidth := min(lipgloss.Width(commandsTabNavigation), contentWidth)
 	start := left + contentWidth - overlayWidth
 	switch x {
@@ -165,7 +165,7 @@ func (m model) commandsTabsLine() (top, face string, ranges []messageBodyRange) 
 	inactive := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.MutedTextColor)).Background(bg)
 	labels := handbookTabLabels()
 	ranges = make([]messageBodyRange, len(labels))
-	width := chatContentWidth(m.width)
+	width := m.chatContentWidth(m.width)
 	overflow := m.commandsTabsOverflow()
 	overlayWidth := 0
 	if overflow {
@@ -238,7 +238,7 @@ func (m model) commandsTextRows() []string {
 }
 
 func (m model) buildCommandsTextRows() []string {
-	width := max(1, chatContentWidth(m.width)-3)
+	width := max(1, m.chatContentWidth(m.width)-3)
 	bg := lipgloss.Color(m.cfg.Theme.Background)
 	nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.TextColor)).Background(bg).Bold(true)
 	descriptionStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.MutedTextColor)).Background(bg)
@@ -262,8 +262,9 @@ func (m model) buildCommandsTextRows() []string {
 	return lines
 }
 
+func (m model) commandsHeaderRows() int {if m.messageHeight()<9{return 1};return 3}
 func (m model) commandsVisibleHeight() int {
-	return max(1, m.messageHeight()-3)
+	return max(1, m.messageHeight()-m.commandsHeaderRows())
 }
 
 func (m model) maxCommandsScroll() int {
@@ -296,11 +297,11 @@ func (m model) commandsHoldCmd(generation int) tea.Cmd {
 }
 
 func (m model) commandsTabAt(x, y int) int {
-	if !m.commandsOpen || (y != 2 && y != 3) {
+	if !m.commandsOpen || (y != 2 && (m.commandsHeaderRows()==1 || y != 3)) {
 		return -1
 	}
 	left := 0
-	if !narrowBordersHidden(m.width) { left = 1 }
+	if !m.sideBordersHidden(m.width) { left = 1 }
 	_, _, ranges := m.commandsTabsLine()
 	for index, hit := range ranges {
 		if hit.End > hit.Start && x-left >= hit.Start && x-left < hit.End {
@@ -315,7 +316,7 @@ func (m model) renderCommandsBrowser() string {
 	fill := lipgloss.NewStyle().Background(bg)
 	railStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.BorderColor)).Background(bg)
 	accent := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.AccentColor)).Background(bg)
-	width := chatContentWidth(m.width)
+	width := m.chatContentWidth(m.width)
 	height := max(1, m.messageHeight())
 	tabRim, tabFace, _ := m.commandsTabsLine()
 	content := m.commandsTextRows()
@@ -329,18 +330,19 @@ func (m model) renderCommandsBrowser() string {
 		default: return "│"
 		}
 	}
-	rows := []string{padANSIToWidth(tabRim,width,fill)+railStyle.Render("^")}
-	if height > 1 {
-		rows=append(rows,padANSIToWidth(tabFace,width,fill)+railStyle.Render(railAt(0,false)))
+	rows := []string{padANSIToWidth(tabRim,width,fill)+m.renderScrollbarGlyph(railStyle,"^")}
+	if m.commandsHeaderRows()==1{rows[0]=padANSIToWidth(tabFace,width,fill)+m.renderScrollbarGlyph(railStyle,"^")}
+	if m.commandsHeaderRows()==3 && height > 1 {
+		rows=append(rows,padANSIToWidth(tabFace,width,fill)+m.renderScrollbarGlyph(railStyle,railAt(0,false)))
 	}
-	if height > 2 {
-		rows=append(rows,padANSIToWidth(accent.Render(" "+strings.Repeat("─",max(0,width-1))),width,fill)+railStyle.Render(railAt(1,false)))
+	if m.commandsHeaderRows()==3 && height > 2 {
+		rows=append(rows,padANSIToWidth(accent.Render(" "+strings.Repeat("─",max(0,width-1))),width,fill)+m.renderScrollbarGlyph(railStyle,railAt(1,false)))
 	}
 	visible := max(0,height-len(rows))
 	for i:=0; i<visible; i++ {
 		line := ""
 		if index := m.commandsScroll+i; index < len(content) { line=content[index] }
-		rows=append(rows,padANSIToWidth(line,width,fill)+railStyle.Render(railAt(i+2,i==visible-1)))
+		rows=append(rows,padANSIToWidth(line,width,fill)+m.renderScrollbarGlyph(railStyle,railAt(i+m.commandsHeaderRows()-1,i==visible-1)))
 	}
 	return m.chatBorderStyle().Width(m.width).Height(m.messageHeight()).Render(strings.Join(rows,"\n"))
 }

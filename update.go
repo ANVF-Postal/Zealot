@@ -39,6 +39,7 @@ func isThemeSaveShortcut(key tea.KeyPressMsg) bool {
 func (m model) Update(
 	msg tea.Msg,
 ) (tea.Model, tea.Cmd) {
+	if p,ok:=msg.(tea.ColorProfileMsg);ok{return m.handleColorProfile(p)}
 
 	// -------------------------------------------------------------------------
 	// Window resize
@@ -53,6 +54,9 @@ func (m model) Update(
 			m.inputSelecting = false
 		}
 		m.themeDividerDragging = false
+		m.optionsDividerDragging=false
+		m.optionsCategoryDragging=false
+		m.stopOptionsRails()
 		m.stopThemeScrollbarInteractions()
 		m.resizeInput()
 		if m.longReader != nil { m.prepareLongReader() }
@@ -73,6 +77,7 @@ func (m model) Update(
 		m.commandsHoldGeneration++
 		m.clampThemeSelection()
 		m.clampThemeDetailsScroll()
+		if m.optionsOpen {m.clampOptionsScroll()}
 		m.splashScrollDragging = false
 		m.splashScrollbarHoldDirection = 0
 		m.splashScrollbarHoldGeneration++
@@ -100,6 +105,8 @@ func (m model) Update(
 
 	if received, ok := msg.(messageReceivedMsg); ok {
 		packet := Packet(received)
+		var unreadCmd tea.Cmd
+		if m.scroll>0 && (packet.Type=="message" || packet.Type=="whisper_result" || packet.Type=="me") {unreadCmd=m.markUnreadBelow()}
 
 		switch packet.Type {
 
@@ -217,7 +224,7 @@ func (m model) Update(
 
 		next := readPacket(m.client)
 		var commands []tea.Cmd
-		commands = append(commands, next)
+		commands = append(commands, next,unreadCmd)
 		if packet.Type == "users" {
 			if animationCmd := m.startUsersAnimation(); animationCmd != nil {
 				commands = append(commands, animationCmd)
@@ -227,10 +234,8 @@ func (m model) Update(
 			if animationCmd := m.startUsersAnimation(); animationCmd != nil {
 				commands = append(commands, animationCmd)
 			}
-			if m.notificationsReady && m.cfg.Bell {
-				commands = append(commands, terminalBellCmd())
-			}
 		}
+		if m.notificationsReady && m.shouldRingBell(packet) {commands=append(commands,terminalBellCmd())}
 		if fxCmd := m.ensureChatFXTick(); fxCmd != nil {
 			commands = append(commands, fxCmd)
 		}
@@ -272,6 +277,8 @@ func (m model) Update(
 		return m, nil
 	}
 
+	if t,ok:=msg.(longSendConfirmTimeout);ok{if t.generation==m.longSendConfirmGeneration{m.longSendConfirm=false};return m,nil}
+	if t,ok:=msg.(unreadFlashTick);ok{if t.generation!=m.unreadFlashGeneration || !m.unreadBelow || m.scroll==0{return m,nil};m.unreadFlashPhase++;if m.unreadFlashPhase<6{return m,unreadFlashCmd(t.generation)};return m,nil}
 	if timeoutMsg, ok := msg.(quitConfirmTimeoutMsg); ok {
 		if timeoutMsg.generation == m.quitConfirmGeneration {
 			m.quitConfirm = false
@@ -330,6 +337,7 @@ func (m model) Update(
 
 	switch mouse := msg.(type) {
 	case tea.MouseClickMsg:
+		if m.cfg.DisableMouse{return m,nil}
 		m.lastMouseX = mouse.X
 		m.lastMouseY = mouse.Y
 		m.mousePositionKnown = true
@@ -340,6 +348,20 @@ func (m model) Update(
 		// particular, don't make a header click wait for an old hover timer.
 		m.refreshMessageHover()
 
+		if m.optionsOpen && m.longReader == nil && mouse.Button == tea.MouseRight {
+			m.optionsRightClick(mouse.X,mouse.Y);return m,nil
+		}
+		if m.optionsOpen && m.optionsEditField!="" && mouse.Button==tea.MouseLeft && !m.inputSelectionContains(mouse.X,mouse.Y){return m,nil}
+		if m.optionsOpen && m.longReader == nil && mouse.Button == tea.MouseLeft {
+			if mouse.Y == 0 || (mouse.Y >= 2 && mouse.Y < 2+m.messageHeight()) {
+				oldMode:=normalizeColorMode(m.cfg.ColorMode)
+				oldHold:=m.optionsRailHoldGeneration
+				m.optionsClick(mouse.X, mouse.Y)
+				if m.optionsRailHoldDirection!=0 && oldHold!=m.optionsRailHoldGeneration{return m,optionsRailHoldCmd(m.optionsRailHoldGeneration)}
+				if oldMode!=normalizeColorMode(m.cfg.ColorMode){return m,m.colorProfileCommand()}
+				return m, nil
+			}
+		}
 		// A field edit owns the composer until Enter or Escape completes it.
 		// Keep other panel clicks from closing the screen or firing actions.
 		if m.themesOpen && (m.themeEditField != "" || m.themePackNaming) && !m.inputSelectionContains(mouse.X, mouse.Y) {
@@ -387,6 +409,11 @@ func (m model) Update(
 				return m, nil
 			}
 			if targets.hasSend && mouse.X >= targets.sendStart && mouse.X < targets.sendEnd {
+				if m.cfg.ConfirmLongSend && m.longComposerDraft() && (!m.longSendConfirm || m.longSendConfirmDraft!=m.input.Value()){
+					m.longSendConfirm=true;m.longSendConfirmDraft=m.input.Value();m.longSendConfirmGeneration++;g:=m.longSendConfirmGeneration
+					return m,tea.Tick(4*time.Second,func(time.Time)tea.Msg{return longSendConfirmTimeout{g}})
+				}
+				m.longSendConfirm=false
 				m.sendCurrentMessage()
 				if m.fxSalt == 0 { m.fxSalt = uint64(time.Now().UnixNano()) }
 				fxCmd := m.ensureChatFXTick()
@@ -407,7 +434,7 @@ func (m model) Update(
 				return m, nil
 			}
 			if mouse.X >= targets.quitStart && mouse.X < targets.quitEnd {
-				if m.quitConfirm {
+				if m.quitConfirm || m.cfg.QuitWithoutConfirm {
 					m.quitConfirm = false
 					m.quitConfirmGeneration++
 					m.sendTyping(false)
@@ -514,6 +541,10 @@ func (m model) Update(
 				return m,nil
 			}
 		}
+		if mouse.Button == tea.MouseLeft && m.splashOptionsButtonContains(mouse.X, mouse.Y) {
+			m.openOptionsBrowser()
+			return m, nil
+		}
 		if m.splashOpen && !m.themesOpen && !m.commandsOpen && mouse.Button == tea.MouseLeft && m.splashLogoContains(mouse.X, mouse.Y) {
 			m.cycleSplashLogo()
 			return m, nil
@@ -604,7 +635,7 @@ func (m model) Update(
 				return m, nil
 			}
 		}
-		if m.usersOpen && mouse.Button == tea.MouseLeft && mouse.X == m.chatScrollbarX() && m.maxUsersScroll() > 0 {
+		if m.usersOpen && mouse.Button == tea.MouseLeft && !m.cfg.HideScrollbars && mouse.X == m.chatScrollbarX() && m.maxUsersScroll() > 0 {
 			visible := m.usersPanelHeight()
 			firstTrackY := 3
 			topArrowY := 2 // aligned with the Online users heading
@@ -634,7 +665,7 @@ func (m model) Update(
 				return m, nil
 			}
 		}
-		if m.commandsOpen && mouse.Button == tea.MouseLeft && mouse.X == m.chatScrollbarX() && mouse.Y >= 2 && mouse.Y <= 1+m.messageHeight() {
+		if m.commandsOpen && mouse.Button == tea.MouseLeft && !m.cfg.HideScrollbars && mouse.X == m.chatScrollbarX() && mouse.Y >= 2 && mouse.Y <= 1+m.messageHeight() {
 			if m.maxCommandsScroll()==0 { return m,nil }
 			top,thumb,track:=m.commandsScrollbarThumb()
 			trackY:=min(max(0,mouse.Y-3),track-1)
@@ -651,7 +682,7 @@ func (m model) Update(
 				m.setCommandsScrollFromTrack(trackY); return m,nil
 			}
 		}
-		if m.splashOpen && mouse.Button == tea.MouseLeft && mouse.X == m.chatScrollbarX() && m.maxSplashScroll() > 0 {
+		if m.splashOpen && mouse.Button == tea.MouseLeft && !m.cfg.HideScrollbars && mouse.X == m.chatScrollbarX() && m.maxSplashScroll() > 0 {
 			visible := m.splashPanelHeight()
 			firstTrackY := 3
 			topArrowY := 2
@@ -716,6 +747,10 @@ func (m model) Update(
 		// have had a chance to handle the event.
 		if m.longReader != nil {
 			return m, nil
+		}
+		if !m.usersOpen && !m.splashOpen && mouse.Button==tea.MouseRight && m.scrollbarContains(mouse.X,mouse.Y){
+			if mouse.Y==2{m.scroll=m.maxScroll();m.clampScroll();return m,nil}
+			if mouse.Y==1+m.messageHeight(){m.scroll=0;m.clampScroll();return m,nil}
 		}
 		if !m.usersOpen && !m.splashOpen && mouse.Button == tea.MouseLeft && m.scrollbarContains(mouse.X, mouse.Y) && m.maxScroll() > 0 {
 			top, thumbHeight, trackHeight := m.scrollbarThumb()
@@ -786,6 +821,7 @@ func (m model) Update(
 		return m, nil
 
 	case tea.MouseMotionMsg:
+		if m.cfg.DisableMouse{return m,nil}
 		if m.mouseMotion == nil {
 			// The production filter owns the shared pointer state. This fallback
 			// keeps direct model tests safe when they bypass program filtering.
@@ -799,6 +835,7 @@ func (m model) Update(
 		})
 
 	case tea.MouseReleaseMsg:
+		if m.cfg.DisableMouse{return m,nil}
 		// Apply the newest coalesced pointer position before ending a drag or
 		// text selection, so the final release coordinate is not lost.
 		if m.mouseMotion != nil {
@@ -811,6 +848,9 @@ func (m model) Update(
 			m.inputSelecting = false
 		}
 		m.themeDividerDragging = false
+		m.optionsDividerDragging=false
+		m.optionsCategoryDragging=false
+		m.stopOptionsRails()
 		m.stopThemeScrollbarInteractions()
 		m.splashScrollDragging = false
 		m.splashScrollbarHoldDirection = 0
@@ -903,6 +943,12 @@ func (m model) Update(
 			return m, m.longReaderScrollbarHoldCmd(mouse.generation)
 		}
 		return m, nil
+	case optionsRailHoldMsg:
+		if m.optionsOpen && mouse.generation==m.optionsRailHoldGeneration && m.optionsRailHoldDirection!=0{
+			m.scrollOptionsRail(m.optionsRailHoldPane,m.optionsRailHoldDirection*3)
+			return m,optionsRailHoldCmd(mouse.generation)
+		}
+		return m,nil
 	case scrollbarHoldMsg:
 		if !m.usersOpen && !m.splashOpen && mouse.generation == m.scrollbarHoldGeneration && m.scrollbarHoldDirection != 0 {
 			m.scroll += m.scrollbarHoldDirection * 3
@@ -921,18 +967,30 @@ func (m model) Update(
 	// -------------------------------------------------------------------------
 
 	if mouseMsg, ok := msg.(tea.MouseWheelMsg); ok {
+		if m.cfg.DisableMouse{return m,nil}
+		step := m.cfg.scrollLines()
+		if m.optionsOpen && m.longReader == nil {
+			if m.optionsEditField!=""{return m,nil}
+			if m.optionsCategoryWheelContains(mouseMsg.X,mouseMsg.Y){
+				if mouseMsg.Button==tea.MouseWheelUp{m.scrollOptionsCategories(-step)}else if mouseMsg.Button==tea.MouseWheelDown{m.scrollOptionsCategories(step)}
+				return m,nil
+			}
+			if !m.optionsWheelContains(mouseMsg.X,mouseMsg.Y){return m,nil}
+			if mouseMsg.Button == tea.MouseWheelUp { m.scrollOptions(-step) } else if mouseMsg.Button == tea.MouseWheelDown { m.scrollOptions(step) }
+			return m, nil
+		}
 		if m.commandsOpen {
 			switch mouseMsg.Button {
-			case tea.MouseWheelUp: m.commandsScroll-=3
-			case tea.MouseWheelDown: m.commandsScroll+=3
+			case tea.MouseWheelUp: m.commandsScroll-=step
+			case tea.MouseWheelDown: m.commandsScroll+=step
 			}
 			m.clampCommandsScroll()
 			return m,nil
 		}
 		if m.longReader != nil {
 			switch mouseMsg.Button {
-			case tea.MouseWheelUp: m.longReaderScroll -= 3
-			case tea.MouseWheelDown: m.longReaderScroll += 3
+			case tea.MouseWheelUp: m.longReaderScroll -= step
+			case tea.MouseWheelDown: m.longReaderScroll += step
 			}
 			m.clampLongReaderScroll()
 			return m, nil
@@ -941,9 +999,9 @@ func (m model) Update(
 			delta := 0
 			switch mouseMsg.Button {
 			case tea.MouseWheelUp:
-				delta = -1
+				delta = -step
 			case tea.MouseWheelDown:
-				delta = 1
+				delta = step
 			}
 			if mouseMsg.X > m.themeBrowserDividerX() {
 				m.scrollThemeDetails(delta)
@@ -955,9 +1013,9 @@ func (m model) Update(
 		if m.splashOpen {
 			switch mouseMsg.Button {
 			case tea.MouseWheelUp:
-				m.splashScroll -= 3
+				m.splashScroll -= step
 			case tea.MouseWheelDown:
-				m.splashScroll += 3
+				m.splashScroll += step
 			}
 			m.clampSplashScroll()
 			return m, nil
@@ -965,20 +1023,20 @@ func (m model) Update(
 		if m.usersOpen {
 			switch mouseMsg.Button {
 			case tea.MouseWheelUp:
-				m.usersScroll -= 3
+				m.usersScroll -= step
 			case tea.MouseWheelDown:
-				m.usersScroll += 3
+				m.usersScroll += step
 			}
 			m.clampUsersScroll()
 			return m, nil
 		}
 		switch mouseMsg.Button {
 		case tea.MouseWheelUp:
-			m.scroll += 3
+			m.scroll += step
 			m.clampScroll()
 			return m, nil
 		case tea.MouseWheelDown:
-			m.scroll -= 3
+			m.scroll -= step
 			m.clampScroll()
 			return m, nil
 		}
@@ -989,10 +1047,28 @@ func (m model) Update(
 	// -------------------------------------------------------------------------
 
 	handledNewline := false
+	previousInputHeight := m.input.Height()
 
 	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
 		if keyMsg.Keystroke() != "tab" {
 			m.resetMentionTabCompletion()
+		}
+		if keyMsg.Keystroke() == "ctrl+," && !m.optionsOpen && !m.themesOpen && !m.commandsOpen && m.longReader == nil {
+			m.openOptionsBrowser(); return m, nil
+		}
+		if m.optionsOpen && m.longReader == nil && keyMsg.Keystroke() != "ctrl+c" && keyMsg.Keystroke() != "ctrl+q" {
+			if m.optionsEditField!=""{
+				switch keyMsg.Keystroke(){
+				case "enter":m.finishOptionsEdit()
+				case "esc","escape":m.cancelOptionsEdit()
+				default:var cmd tea.Cmd;m.input,cmd=m.input.Update(msg);return m,cmd
+				}
+				return m,nil
+			}
+			oldMode:=normalizeColorMode(m.cfg.ColorMode)
+			m.optionsKey(keyMsg.Keystroke())
+			if oldMode!=normalizeColorMode(m.cfg.ColorMode){return m,m.colorProfileCommand()}
+			return m,nil
 		}
 		if m.commandsOpen {
 			switch keyMsg.Keystroke() {
@@ -1225,7 +1301,7 @@ func (m model) Update(
 				return m, m.startCursorBlink()
 			}
 		}
-		switch keyMsg.String() {
+		switch composerKeystroke(keyMsg) {
 
 		case "esc", "escape":
 			if m.splashOpen {
@@ -1283,8 +1359,7 @@ func (m model) Update(
 				return m, nil
 			}
 			m.scroll = 0
-			m.refreshRenderedWindow()
-			m.refreshMessageHover()
+			m.clampScroll()
 			return m, nil
 
 		case "backspace":
@@ -1293,14 +1368,24 @@ func (m model) Update(
 				return m, nil
 			}
 
-		case "shift+enter", "ctrl+j":
+		case "shift+enter", "ctrl+n", "ctrl+j":
+			if composerKeystroke(keyMsg)=="shift+enter" && m.longSendUsesShiftEnter(){
+				m.sendCurrentMessage()
+				if m.fxSalt==0 {m.fxSalt=uint64(time.Now().UnixNano())}
+				return m,m.ensureChatFXTick()
+			}
 			m.input.InsertString("\n")
 			handledNewline = true
 
 		case "enter":
-			m.sendCurrentMessage()
-			if m.fxSalt == 0 { m.fxSalt = uint64(time.Now().UnixNano()) }
-			return m, m.ensureChatFXTick()
+			if m.longSendUsesShiftEnter(){
+				m.input.InsertString("\n")
+				handledNewline=true
+			}else{
+				m.sendCurrentMessage()
+				if m.fxSalt == 0 { m.fxSalt = uint64(time.Now().UnixNano()) }
+				return m, m.ensureChatFXTick()
+			}
 		}
 	}
 
@@ -1314,13 +1399,12 @@ func (m model) Update(
 	// -------------------------------------------------------------------------
 
 	var inputCmd tea.Cmd
-	previousInputHeight := m.input.Height()
 
 	if !handledNewline {
 		m.input, inputCmd = m.input.Update(msg)
 	}
 	// Raise the composer cap only while writing a /long message.
-	if strings.HasPrefix(strings.ToLower(m.input.Value()), "/long ") {
+	if m.longComposerDraft() {
 		m.input.CharLimit = maxLongMessage + len("/long ")
 	} else {
 		m.input.CharLimit = maxMessage
@@ -1330,7 +1414,8 @@ func (m model) Update(
 			m.cancelReply()
 		}
 	}
-	if m.cfg.AdaptiveHeight && m.input.Height() != previousInputHeight {
+	if m.input.DynamicHeight!=m.adaptiveComposerActive(){m.resizeInput()}
+	if m.input.Height() != previousInputHeight {
 		// Scroll limits depend on the available pane height, so recompute them
 		// only when the adaptive textarea actually changes height.
 		m.clampScroll()
@@ -1343,7 +1428,7 @@ func (m model) Update(
 	// -------------------------------------------------------------------------
 
 	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
-		if m.connected && isTextInputKey(keyMsg) && m.themeEditField == "" && !m.themePackNaming {
+		if m.connected && (handledNewline || isTextInputKey(keyMsg)) && m.themeEditField == "" && !m.themePackNaming {
 
 			// Start blinking only when there is actual text.
 			blinkCmd := m.startCursorBlink()
@@ -1380,6 +1465,9 @@ func (m *model) applyMouseMotion(x, y int) {
 	m.lastMouseY = y
 	m.mousePositionKnown = true
 
+	if m.optionsOpen && m.optionsDividerDragging{m.setOptionsDivider(x);return}
+	if m.optionsOpen && m.optionsRailDragging!=0{m.dragOptionsRail(y);return}
+	if m.optionsOpen && m.optionsCategoryDragging{m.setOptionsCategoryThumb(y-m.optionsFirstY()-m.optionsCategoryDragOffset);return}
 	if m.themesOpen && m.themeDividerDragging {
 		m.setThemeBrowserDivider(x)
 		return
@@ -1437,6 +1525,11 @@ func (m *model) applyMouseMotion(x, y int) {
 
 // scrollPage applies the same viewport movement for keyboard and footer clicks.
 func (m *model) scrollPage(up bool) {
+	if m.optionsOpen && m.longReader == nil {
+		step := m.optionsVisibleRows()
+		if m.optionsHelpTitle!=""{step=m.optionsHelpVisibleRows()}
+		if up { m.scrollOptions(-step) } else { m.scrollOptions(step) }; return
+	}
 	if m.commandsOpen {
 		if up {m.commandsScroll-=m.commandsVisibleHeight()} else {m.commandsScroll+=m.commandsVisibleHeight()}
 		m.clampCommandsScroll(); return
@@ -1498,7 +1591,7 @@ func isTextInputKey(
 
 	// Editing keys.
 	switch msg.String() {
-	case "backspace", "delete", "shift+enter", "ctrl+j":
+	case "backspace", "delete", "shift+enter", "ctrl+n", "ctrl+j":
 		return true
 	}
 
@@ -1580,4 +1673,25 @@ func (m model) sendTyping(typing bool) {
 		packet.WhisperTo = m.typingWhisperTarget
 	}
 	_ = m.client.send(packet)
+}
+
+ // Enter is a physical key, not printable text. Some terminal keyboard
+ // protocols also attach CR/LF text to a modified Enter event.
+func composerKeystroke(key tea.KeyPressMsg) string {
+	if key.Code==tea.KeyEnter || key.Code==tea.KeyKpEnter {
+		// Ignore lock-state bits, but do not turn Ctrl/Alt combinations into sends.
+		if key.Mod&(tea.ModCtrl|tea.ModAlt|tea.ModMeta|tea.ModSuper|tea.ModHyper)==0{
+			if key.Mod&tea.ModShift!=0{return "shift+enter"}
+			return "enter"
+		}
+	}
+	return key.Keystroke()
+}
+
+type longSendConfirmTimeout struct{generation int}
+type unreadFlashTick struct{generation int}
+func unreadFlashCmd(g int)tea.Cmd{return tea.Tick(180*time.Millisecond,func(time.Time)tea.Msg{return unreadFlashTick{g}})}
+func (m *model) markUnreadBelow()tea.Cmd{
+	m.unreadBelow=true;m.unreadFlashPhase=0;m.unreadFlashGeneration++
+	return unreadFlashCmd(m.unreadFlashGeneration)
 }

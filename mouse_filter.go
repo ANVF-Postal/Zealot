@@ -80,7 +80,10 @@ type mouseMotionFilter struct {
 // filter bounds pointer-driven work to one update per frame, including active
 // scrollbar drags and text selection. Clicks, releases, key events and all
 // non-motion messages are always passed through immediately.
-func (f mouseMotionFilter) filter(_ tea.Model, msg tea.Msg) tea.Msg {
+func (f mouseMotionFilter) filter(current tea.Model, msg tea.Msg) tea.Msg {
+	if m,ok:=current.(model);ok && m.cfg.DisableMouse{
+		switch msg.(type){case tea.MouseClickMsg,tea.MouseReleaseMsg,tea.MouseMotionMsg,tea.MouseWheelMsg:return nil}
+	}
 	motion, ok := msg.(tea.MouseMotionMsg)
 	if !ok || f.state == nil {
 		return msg

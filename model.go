@@ -1,6 +1,7 @@
 package main
 
 import (
+	"github.com/charmbracelet/colorprofile"
 	"time"
 
 	"charm.land/bubbles/v2/textarea"
@@ -13,6 +14,10 @@ import (
 // -----------------------------------------------------------------------------
 
 type model struct {
+	terminalColorProfile colorprofile.Profile
+	terminalColorProfileKnown bool
+	requestedColorProfile colorprofile.Profile
+	colorProfileRequestPending bool
 	cfg          Config
 	room         string
 	roomExplicit   bool
@@ -31,6 +36,20 @@ type model struct {
 	usersAnimationRunning bool
 
 	splashOpen                       bool
+	optionsOpen bool
+	optionsCategory, optionsSelected, optionsScroll int
+	optionsCategoryScroll, optionsLeftWidth int
+	optionsDividerDragging, optionsCategoryDragging bool
+	optionsCategoryDragOffset int
+	optionsRailDragging int
+	optionsRailDragOffset int
+	optionsRailHoldPane, optionsRailHoldDirection, optionsRailHoldGeneration int
+	optionsDraft Config
+	optionsStatus string
+	optionsHelpTitle string
+	optionsEditField string
+	optionsHelpScroll int
+	optionsRowSelected bool
 	splashLogoIndex                  int
 	commandsOpen bool
 	commandsTab int
@@ -179,6 +198,12 @@ type model struct {
 	status             string
 	notificationsReady bool
 
+	longSendConfirm bool
+	longSendConfirmDraft string
+	longSendConfirmGeneration int
+	unreadBelow bool
+	unreadFlashPhase int
+	unreadFlashGeneration int
 	quitConfirm           bool
 	quitConfirmGeneration int
 	sendFeedback           bool
@@ -262,6 +287,10 @@ func newModel(
 
 	return model{
 		cfg:          cfg,
+		splashOpen: cfg.ShowStartupSplash,
+		splashLogoIndex: min(max(0,cfg.ZealotLogo),len(splashLogos)-1),
+		fxDisabled: cfg.FXDisabled,
+		fxRenderFPS: cfg.FXFPS,
 		room:         room,
 		roomExplicit: roomExplicit,
 		user:         user,
@@ -334,6 +363,7 @@ func readPacket(
 // -----------------------------------------------------------------------------
 
 func (m *model) startCursorBlink() tea.Cmd {
+	if m.cfg.DisableCursorBlink{return nil}
 	if m.input.Value() == "" {
 		return nil
 	}

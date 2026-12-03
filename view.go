@@ -90,7 +90,9 @@ func appView(content string, hoverEnabled bool) tea.View {
 
 func (m model) View() tea.View {
 	if m.width == 0 || m.height == 0 {
-		return appView("Starting Zealot…", false)
+		v:=appView("Starting Zealot…", false)
+		if m.cfg.DisableMouse{v.MouseMode=tea.MouseModeNone}
+		return v
 	}
 
 	// -------------------------------------------------------------------------
@@ -122,13 +124,13 @@ func (m model) View() tea.View {
 		scrollbarStyle := lipgloss.NewStyle().
 			Foreground(lipgloss.Color(m.cfg.Theme.BorderColor)).
 			Background(bg)
-		contentWidth := chatInnerWidth(m.width)
-		textWidth := max(1, contentWidth-1)
+		contentWidth := m.chatInnerWidth(m.width)
+		textWidth := max(1, contentWidth-m.scrollbarColumns())
 
 		rosterRows := make([]string, 0, m.messageHeight())
 		heading := m.styles.accent.Render("  Online users:")
 		heading = padANSIToWidth(heading, textWidth, rowFill)
-		rosterRows = append(rosterRows, heading+scrollbarStyle.Render("^"))
+		rosterRows = append(rosterRows, heading+m.renderScrollbarGlyph(scrollbarStyle,"^"))
 
 		for len(visible) < visibleUsers {
 			visible = append(visible, "")
@@ -144,7 +146,7 @@ func (m model) View() tea.View {
 				i >= railTop && i < railTop+thumbHeight:
 				glyph = "█"
 			}
-			rosterRows = append(rosterRows, text+scrollbarStyle.Render(glyph))
+			rosterRows = append(rosterRows, text+m.renderScrollbarGlyph(scrollbarStyle,glyph))
 		}
 		for len(rosterRows) < m.messageHeight() {
 			rosterRows = append(rosterRows, padANSIToWidth("", contentWidth, rowFill))
@@ -163,6 +165,9 @@ func (m model) View() tea.View {
 		return m.renderViewWithChat(header, chatBox, true, false)
 	}
 
+	if m.optionsOpen {
+		return m.renderViewWithChat(header, m.renderOptionsBrowser(), false, true)
+	}
 	if m.commandsOpen {
 		chatBox := m.renderCommandsBrowser()
 		return m.renderViewWithChat(header, chatBox, false, false)
@@ -204,7 +209,7 @@ func (m model) View() tea.View {
 	// and appending to a view into that slice could overwrite cached history.
 	visible := append([]string(nil), lines[start:end]...)
 	chatBlank := lipgloss.NewStyle().
-		Width(chatInnerWidth(m.width)).
+		Width(m.chatInnerWidth(m.width)).
 		Background(lipgloss.Color(m.cfg.Theme.Background)).
 		Render("")
 
@@ -224,9 +229,11 @@ func (m model) View() tea.View {
 	for i := range scrollbarRows {
 		switch {
 		case i == 0:
-			scrollbarRows[i] = scrollbarStyle.Render("^")
+			scrollbarRows[i] = m.renderScrollbarGlyph(scrollbarStyle,"^")
 		case i == chatHeight:
-			scrollbarRows[i] = scrollbarStyle.Render("v")
+			style:=scrollbarStyle
+			if m.unreadBelow && m.scroll>0 && m.unreadFlashPhase%2==0{style=style.Foreground(lipgloss.Color(m.cfg.Theme.AccentColor)).Bold(true)}
+			scrollbarRows[i] = m.renderScrollbarGlyph(style,"v")
 		default:
 			trackPosition := i-1
 			glyph := "│"
@@ -236,21 +243,21 @@ func (m model) View() tea.View {
 			if trackPosition >= trackHeight {
 				glyph = " "
 			}
-			scrollbarRows[i] = scrollbarStyle.Render(glyph)
+			scrollbarRows[i] = m.renderScrollbarGlyph(scrollbarStyle,glyph)
 		}
 	}
 	// ChatFX is painted on a copy of the visible chat rows, never the
 	// message cache. Its backdrop has no influence on hit-testing.
-	m.renderChatFXBackground(visible, chatContentWidth(m.width))
+	m.renderChatFXBackground(visible, m.chatContentWidth(m.width))
 	// Weather skies tint the top quarter after particles are laid down,
 	// preserving foreground weather glyphs and existing message content.
-	m.renderStormSkyGradient(visible, chatContentWidth(m.width))
+	m.renderStormSkyGradient(visible, m.chatContentWidth(m.width))
 	m.renderInterrogationRows(visible,start)
 	// Terminal is the sole stackable foreground ChatFX layer. It hides only
 	// unrevealed body glyphs; the complete message already reserves all rows.
 	m.renderTerminalRows(visible,start)
 	for i := range visible {
-		visible[i] = truncateANSI(visible[i], chatContentWidth(m.width)) + scrollbarRows[i]
+		visible[i] = truncateANSI(visible[i], m.chatContentWidth(m.width)) + scrollbarRows[i]
 	}
 	chat := strings.Join(visible, "\n")
 
@@ -261,16 +268,16 @@ func (m model) View() tea.View {
 	typing := m.typingText()
 	typingLine := chatBlank
 	if typing != "" {
-		typingLine = m.styles.accent.Width(chatContentWidth(m.width)).Render("  " + typing)
+		typingLine = m.styles.accent.Width(m.chatContentWidth(m.width)).Render("  " + typing)
 	}
 	// A private notification shares the permanent typing row, but only the
 	// addressed client receives the event. Give it priority if both exist.
 	for _, name := range m.privateTypingOrder {
 		if user, ok := m.privateTyping[name]; ok {
 			typingLine = lipgloss.NewStyle().
-				Foreground(lipgloss.Color(user.Color)).
+				Foreground(lipgloss.Color(m.displayUsernameColor(user.Color))).
 				Background(lipgloss.Color(m.cfg.Theme.Background)).
-				Width(chatContentWidth(m.width)).
+				Width(m.chatContentWidth(m.width)).
 				Render("  " + terminalSafeText(user.Name) + " is whispering to you…")
 			break
 		}
@@ -278,7 +285,7 @@ func (m model) View() tea.View {
 	// The typing indicator is the final row of the same illuminated pane.
 	// Shade it before attaching the unaffected scrollbar column.
 	typingLine = m.renderInterrogationTypingRow(typingLine, chatHeight)
-	typingLine = truncateANSI(typingLine, chatContentWidth(m.width)) + scrollbarRows[chatHeight]
+	typingLine = truncateANSI(typingLine, m.chatContentWidth(m.width)) + scrollbarRows[chatHeight]
 	chat += "\n" + typingLine
 
 	chatBox := m.chatBorderStyle().
@@ -307,8 +314,8 @@ func (m model) renderSplashPanel() string {
 	scrollbarStyle := lipgloss.NewStyle().
 		Foreground(lipgloss.Color(m.cfg.Theme.BorderColor)).
 		Background(bg)
-	contentWidth := chatInnerWidth(m.width)
-	textWidth := max(1, contentWidth-1)
+	contentWidth := m.chatInnerWidth(m.width)
+	textWidth := max(1, contentWidth-m.scrollbarColumns())
 
 	for len(visible) < visibleHeight {
 		visible = append(visible, "")
@@ -333,7 +340,7 @@ func (m model) renderSplashPanel() string {
 			}
 		}
 		text := padANSIToWidth(line, textWidth, rowFill)
-		rows = append(rows, renderChatRow(rowFill.Width(contentWidth), text+scrollbarStyle.Render(glyph), contentWidth))
+		rows = append(rows, renderChatRow(rowFill.Width(contentWidth), text+m.renderScrollbarGlyph(scrollbarStyle,glyph), contentWidth))
 	}
 	return m.chatBorderStyle().
 		Width(m.width).
@@ -576,7 +583,9 @@ func (m model) renderStatusBar(usersOpen, splashOpen bool) (string, footerTarget
 	targets := footerTargets{}
 	includeSend := !m.themePacking && m.themeIncoming == nil && !m.themeShareConfirm && !usersOpen && (!splashOpen || m.themesOpen)
 	sendPrefix := "Enter: "
+	if !m.themesOpen && m.longSendUsesShiftEnter(){sendPrefix="Shift+Enter: "}
 	sendText := "[Send]"
+	if m.longSendConfirm && m.longSendConfirmDraft==m.input.Value() && m.cfg.ConfirmLongSend && m.longComposerDraft(){sendText="[Sure?]"}
 	quitWidth := lipgloss.Width(quitText)
 	applyWidth := 0
 	if includeApply {
@@ -819,7 +828,7 @@ func (m model) renderViewWithChat(header, chatBox string, usersOpen, splashOpen 
 		Render("> ")
 	firstInputRow := inputView[0]
 	inputView[0] = prompt
-	if m.replyTargetID != "" {
+	if m.replyTargetID != "" && m.optionsEditField=="" {
 		inputView[0] += m.styles.accent.Render(replyComposerPrefix)
 	}
 	inputView[0] += firstInputRow
@@ -828,7 +837,7 @@ func (m model) renderViewWithChat(header, chatBox string, usersOpen, splashOpen 
 	// every row's remaining columns with the configured background so those
 	// rows match the rest of the composer before the user starts typing.
 	inputInnerWidth := m.width - 4 // side borders (2) + composer padding (2)
-	if narrowBordersHidden(m.width) {
+	if m.sideBordersHidden(m.width) {
 		inputInnerWidth += 2
 	}
 	if inputInnerWidth < 1 {
@@ -883,5 +892,7 @@ func (m model) renderViewWithChat(header, chatBox string, usersOpen, splashOpen 
 	// through another Width/Height Style.Render would make Lipgloss measure
 	// and wrap the entire ANSI-rich view again on every redraw.
 	content := lipgloss.JoinVertical(lipgloss.Left, parts...)
-	return appView(content, !usersOpen && !splashOpen && len(m.messages) > 0)
+	v:=appView(content, !usersOpen && !splashOpen && len(m.messages) > 0)
+	if m.cfg.DisableMouse{v.MouseMode=tea.MouseModeNone}
+	return v
 }

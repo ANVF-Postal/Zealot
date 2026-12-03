@@ -71,7 +71,7 @@ func (m *model) chatFXCommand(command string, fields []string) {
 				m.fxTerminalMuted=false
 				m.terminalLocalUntil=terminalForever
 				if seconds>0 {m.terminalLocalUntil=time.Now().Add(time.Duration(seconds)*time.Second)}
-				m.chatFXNotice(formatChatFXLaunch("You","terminal",seconds)+" (local)")
+				m.chatFXLaunchNotice(formatChatFXLaunch("You","terminal",seconds)+" (local)")
 			}
 		} else if m.client!=nil && m.connected {
 			typ:="fx_terminal_start"
@@ -90,6 +90,7 @@ func (m *model) chatFXCommand(command string, fields []string) {
 			return
 		}
 		m.fxRenderFPS = fps
+		m.cfg.FXFPS=fps
 		// Invalidate any already-scheduled frame so the new interval takes
 		// effect immediately (rather than after an old low-FPS timer).
 		m.fxTickGeneration++
@@ -147,7 +148,7 @@ func (m *model) chatFXCommand(command string, fields []string) {
 			m.fxLocalOverride = true
 			m.fxRoomMuted=false
 			m.resetChatFXSimulation()
-			m.chatFXNotice(formatChatFXLaunch("You",name,seconds)+" (local)")
+			m.chatFXLaunchNotice(formatChatFXLaunch("You",name,seconds)+" (local)")
 		} else if m.client != nil && m.connected {
 			_ = m.client.send(Packet{Type:"fx_start", Room:m.room, FX:name, FXSeconds:seconds})
 		}
@@ -244,9 +245,9 @@ func (m model) chatFXAlive(fx chatFXState) bool {
 
 func (m model) currentChatFX() chatFXState {
 	if m.fxDisabled { return chatFXState{} }
-	if m.fxLocalOverride && m.chatFXAlive(m.fxLocal) {return m.fxLocal}
+	if m.fxLocalOverride && m.chatFXAlive(m.fxLocal) {if m.cfg.FXBlocked&optionsEffectBit(m.fxLocal.name)!=0{return chatFXState{}};return m.fxLocal}
 	if m.fxRoomMuted {return chatFXState{}}
-	if m.chatFXAlive(m.fxRoom) { return m.fxRoom }
+	if m.chatFXAlive(m.fxRoom) && m.cfg.FXBlocked&optionsEffectBit(m.fxRoom.name)==0 { return m.fxRoom }
 	return chatFXState{}
 }
 
@@ -287,7 +288,7 @@ func (m *model) ensureChatFXTick() tea.Cmd {
 	generation := m.fxTickGeneration
 	interval := m.chatFXFrameInterval()
 	// Alternate panels never need full-rate ChatFX repaints.
-	if !m.chatFXVisible() { interval = time.Second }
+	if !m.chatFXVisible() && !m.cfg.KeepFXRunningInMenus { interval = time.Second }
 	return tea.Tick(interval, func(t time.Time) tea.Msg {
 		return chatFXTickMsg{generation: generation, at: t}
 	})
@@ -308,10 +309,10 @@ func (m *model) resetChatFXSimulation() {
 		m.fxAquarium=newAquariumState()
 	}
 	if m.currentChatFX().name=="bubbles" {
-		m.fxBubbles=newBubbleState(chatContentWidth(m.width),max(1,m.messageHeight()-1),m.fxSalt)
+		m.fxBubbles=newBubbleState(m.chatContentWidth(m.width),max(1,m.messageHeight()-1),m.fxSalt)
 	}
 	if m.currentChatFX().name=="fire" {
-		m.fxFire=newDoomFireState(chatContentWidth(m.width),max(1,m.messageHeight()-1),m.fxSalt)
+		m.fxFire=newDoomFireState(m.chatContentWidth(m.width),max(1,m.messageHeight()-1),m.fxSalt)
 	}
 }
 
@@ -334,19 +335,19 @@ func (m *model) advanceChatFXClock(now time.Time) {
 	m.fxSimAccumulator -= steps * chatFXSimulationStep
 	if m.currentChatFX().name=="aquarium" {
 		if m.fxAquarium==nil {m.fxAquarium=newAquariumState()}
-		w,h:=chatContentWidth(m.width),max(1,m.messageHeight()-1)
+		w,h:=m.chatContentWidth(m.width),max(1,m.messageHeight()-1)
 		for step:=int64(0);step<int64(steps);step++ {
 			second:=float64(m.fxSimSteps-uint64(steps)+uint64(step)+1)/30
 			m.fxAquarium.advance(*m,w,h,second)
 		}
 	}
 	if m.currentChatFX().name=="bubbles" {
-		w,h:=chatContentWidth(m.width),max(1,m.messageHeight()-1)
+		w,h:=m.chatContentWidth(m.width),max(1,m.messageHeight()-1)
 		if m.fxBubbles==nil {m.fxBubbles=newBubbleState(w,h,m.fxSalt)}
 		m.fxBubbles.advance(uint64(steps),w,h)
 	}
 	if m.currentChatFX().name=="fire" {
-		w,h:=chatContentWidth(m.width),max(1,m.messageHeight()-1)
+		w,h:=m.chatContentWidth(m.width),max(1,m.messageHeight()-1)
 		if m.fxFire==nil || m.fxFire.width!=w || m.fxFire.height!=doomFireHeight(w,h) {
 			m.fxFire=newDoomFireState(w,h,m.fxSalt)
 		}
@@ -369,7 +370,7 @@ func (m *model) advanceChatFX(msg chatFXTickMsg) tea.Cmd {
 		m.fxLastTick = time.Time{}
 		return nil
 	}
-	if m.chatFXVisible() {
+	if m.chatFXVisible() || m.cfg.KeepFXRunningInMenus {
 		m.advanceChatFXClock(msg.at)
 		m.fxFrame++
 	} else {
@@ -424,4 +425,29 @@ func formatChatFXLaunch(actor,name string, seconds int) string {
 	message:=actor+" launched "+name+"!"
 	if seconds>0 {message+=fmt.Sprintf(" (%ds)",seconds)}
 	return message
+}
+
+func (m *model) chatFXLaunchNotice(text string){
+	m.appendMessage(Packet{Type:"system",Text:text,Time:time.Now().UTC(),FXLaunchNotice:true})
+}
+
+// Older daemons sent untagged system packets. Match only the exact legacy
+// launch format, including optional duration and local suffix.
+func isChatFXLaunchNotice(p Packet) bool{
+	if p.Type!="system"{return false}
+	if p.FXLaunchNotice{return true}
+	text:=strings.TrimSuffix(p.Text," (local)")
+	i:=strings.LastIndex(text," launched ")
+	if i<=0{return false}
+	tail:=text[i+len(" launched "):]
+	name,suffix,ok:=strings.Cut(tail,"!")
+	if !ok || optionsEffectBit(name)==0{return false}
+	if suffix==""{return true}
+	if !strings.HasPrefix(suffix," (") || !strings.HasSuffix(suffix,"s)"){return false}
+	seconds,err:=strconv.Atoi(suffix[2:len(suffix)-2])
+	return err==nil && seconds>0 && seconds<=chatFXMaxSeconds && suffix==fmt.Sprintf(" (%ds)",seconds)
+}
+
+func (m model) hidesFXLaunchNotice(p Packet) bool{
+	return m.cfg.FXSuppressLaunchMessages && isChatFXLaunchNotice(p)
 }

@@ -223,3 +223,19 @@ func TestClickingRosterUsernameInsertsMention(t *testing.T) {
 		t.Fatalf("composer after roster username click = %q, want %q", got.input.Value(), want)
 	}
 }
+
+func TestDisabledMentionBackgroundKeepsAccentText(t *testing.T){
+	m:=newMessageInteractionTestModel(80)
+	m.user=User{Name:"Bob",Color:"#92BBFF"}
+	p:=interactionTestPacket("mention","hello @"+m.user.Name)
+	p.Mentions=[]string{m.user.Name}
+	if m.messageBackground(p)!=lipgloss.Color(m.cfg.Theme.MentionBackgroundColor){t.Fatal("fixture must trigger mention background when enabled")}
+	m.cfg.DisableMentionHighlight=true
+	bg:=m.messageBackground(p)
+	if bg!=lipgloss.Color(m.cfg.Theme.Background){t.Fatal("mention background not disabled")}
+	want:=m.mentionStyle(bg,false).Render("@"+m.user.Name)
+	for _,width:=range []int{32,80}{
+		got:=strings.Join(m.renderPacketBaseLines(p,width),"\n")
+		if !strings.Contains(got,want){t.Fatalf("width %d lost accent mention: %q",width,got)}
+	}
+}

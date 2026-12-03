@@ -213,6 +213,7 @@ var splashLogos = [][]string{
 // cycleSplashLogo chooses a different logo each time the splash opens or
 // its artwork is clicked; additional designs can be added to splashLogos.
 func (m *model) cycleSplashLogo() {
+	if m.cfg.FixedSplashLogo {return}
 	if len(splashLogos) < 2 {
 		m.splashLogoIndex = 0
 		return
@@ -253,11 +254,11 @@ func (m model) splashLogoContains(x, y int) bool {
 	if !m.splashOpen || m.themesOpen || m.commandsOpen {
 		return false
 	}
-	width := chatContentWidth(m.width) // excludes splash scrollbar
+	width := m.chatContentWidth(m.width) // excludes splash scrollbar
 	logo := m.activeSplashLogo()
 	left := splashLogoLeftPadding(logo, width)
 	startX := 1
-	if narrowBordersHidden(m.width) {
+	if m.sideBordersHidden(m.width) {
 		startX = 0
 	}
 	rows := splashLogoLayout(logo, width)
@@ -274,7 +275,7 @@ func (m model) splashLogoContains(x, y int) bool {
 
 func (m model) splashRows() []string {
 	logo := m.activeSplashLogo()
-	width := max(1,chatInnerWidth(m.width)-1)
+	width := m.chatContentWidth(m.width)
 	center := func(value string) string {
 		value = truncateANSI(value, width)
 		padding := max(0, (width-lipgloss.Width(value))/2)
@@ -293,16 +294,17 @@ func (m model) splashRows() []string {
 	rows = append(rows, "")
 	rows = append(rows, m.styles.app.Render(center(appVersion)))
 	rows = append(rows, "")
-	rows = append(rows, m.styles.app.Render(center("Connected to: "+room)))
+	rows = append(rows, center(m.styles.app.Render("Connected to: ")+m.styles.accent.Render(room)))
 	historyStatus := "FALSE"
 	if m.historyEnabled {
 		historyStatus = "TRUE"
 	}
-	rows = append(rows, m.styles.app.Render(center("History Enabled: "+historyStatus)))
-	rows = append(rows, m.styles.app.Render(center(fmt.Sprintf("Online users: %d", m.onlineCount))))
+	rows = append(rows, center(m.styles.app.Render("History Enabled: ")+m.styles.accent.Render(historyStatus)))
+	rows = append(rows, center(m.styles.app.Render("Online users: ")+m.styles.accent.Render(fmt.Sprint(m.onlineCount))))
 	rows = append(rows, "")
 	rows = append(rows, m.styles.accent.Render(center("[COMMANDS]")))
 	rows = append(rows, m.styles.accent.Render(center("[THEMES]")))
+	rows = append(rows, m.styles.accent.Render(center("[SETTINGS]")))
 	return rows
 }
 
@@ -310,22 +312,22 @@ func (m model) splashRows() []string {
 // [THEMES] action, accounting for the splash's vertical scroll offset.
 func (m model) splashCommandsButtonContains(x, y int) bool {
 	button := "[COMMANDS]"
-	row := len(m.splashRows())-2
+	row := len(m.splashRows())-3
 	screenY := 2+row-m.splashScroll
 	left := 0
-	if !narrowBordersHidden(m.width) { left = 1 }
-	startX := left+max(0,(chatContentWidth(m.width)-lipgloss.Width(button))/2)
+	if !m.sideBordersHidden(m.width) { left = 1 }
+	startX := left+max(0,(m.chatContentWidth(m.width)-lipgloss.Width(button))/2)
 	return m.splashOpen && !m.themesOpen && !m.commandsOpen &&
 		y == screenY && x >= startX && x < startX+lipgloss.Width(button)
 }
 
 func (m model) splashThemesButtonContains(x, y int) bool {
 	button := "[THEMES]"
-	row := len(m.splashRows()) - 1
+	row := len(m.splashRows()) - 2
 	screenY := 2 + row - m.splashScroll // chat pane's top border and first content row
 	left := 0
-	if !narrowBordersHidden(m.width) { left = 1 }
-	startX := left+max(0, (chatContentWidth(m.width)-lipgloss.Width(button))/2)
+	if !m.sideBordersHidden(m.width) { left = 1 }
+	startX := left+max(0, (m.chatContentWidth(m.width)-lipgloss.Width(button))/2)
 	return y == screenY && x >= startX && x < startX+lipgloss.Width(button)
 }
 
@@ -399,7 +401,7 @@ func (m model) userRowCount() int {
 	if len(m.onlineUsers) == 0 {
 		return 1
 	}
-	width := m.width - 12
+	width := m.width - 12 + (1-m.scrollbarColumns())
 	if width < 8 {
 		width = 8
 	}
@@ -437,7 +439,7 @@ func (m model) userRowsRange(start, end int) []string {
 		return nil
 	}
 
-	width := m.width - 12
+	width := m.width - 12 + (1-m.scrollbarColumns())
 	if width < 8 {
 		width = 8
 	}
@@ -452,7 +454,7 @@ func (m model) userRowsRange(start, end int) []string {
 		rowEnd := rowIndex + len(parts)
 		if rowEnd > start && rowIndex < end {
 			style := lipgloss.NewStyle().
-				Foreground(lipgloss.Color(user.Color)).
+				Foreground(lipgloss.Color(m.displayUsernameColor(user.Color))).
 				Background(lipgloss.Color(m.cfg.Theme.Background)).
 				Bold(true)
 			marker := ""
@@ -497,14 +499,14 @@ func (m model) userNameAt(x, y int) string {
 		return ""
 	}
 	left := 0
-	if !narrowBordersHidden(m.width) {
+	if !m.sideBordersHidden(m.width) {
 		left = 1
 	}
 	localX := x - left
 	if localX < 4 {
 		return ""
 	}
-	width := m.width - 12
+	width := m.width - 12 + (1-m.scrollbarColumns())
 	if width < 8 {
 		width = 8
 	}
@@ -632,7 +634,7 @@ func (m *model) clampUsersScroll() {
 // statusBarVisible keeps the keyboard-shortcut row while the terminal is
 // at least 15 rows tall. Below that, the chat and composer get the space.
 func (m model) statusBarVisible() bool {
-	return m.height >= 15
+	return !m.cfg.HideKeyboardShortcuts && m.height >= 15
 }
 
 // resizeInput recalculates the textarea width and its available height.
@@ -651,13 +653,13 @@ func (m *model) resizeInput() {
 	// terminal drops below 17 rows. Reduce the composer by one content row
 	// for every terminal row below that threshold, down to its one-row floor.
 	// This makes the configured height the starting height, not a hard minimum.
-	if !m.cfg.AdaptiveHeight && baseHeight > 1 {
+	if !m.adaptiveComposerActive() && baseHeight > 1 {
 		rowsBelowThreshold := max(0, 17-m.height)
 		baseHeight = max(1, baseHeight-rowsBelowThreshold)
 	}
 
 	minChatHeight := 3
-	if m.cfg.AdaptiveHeight {
+	if m.adaptiveComposerActive() {
 		minChatHeight = 2
 	}
 
@@ -675,7 +677,7 @@ func (m *model) resizeInput() {
 		baseHeight = layoutMax
 	}
 
-	if m.cfg.AdaptiveHeight {
+	if m.adaptiveComposerActive() {
 		percent := m.cfg.HeightMaxPercent
 		if percent < 1 {
 			percent = 1
@@ -712,7 +714,7 @@ func (m *model) resizeInput() {
 	width := m.input.Width()
 	if m.width >= 20 {
 		width = m.width - 6 // Side borders + padding + the two-column first-row prompt.
-		if narrowBordersHidden(m.width) {
+		if m.sideBordersHidden(m.width) {
 			width += 2
 		}
 	}
@@ -837,12 +839,12 @@ func (m *model) appendMessages(packets []Packet) {
 }
 
 func (m *model) appendCachedMessageRows(packet Packet) int {
-	lineCount := max(1, m.renderPacketLineCount(packet, m.width))
+	lineCount := m.renderPacketLineCount(packet, m.width)
 	start := len(m.renderedLines)
 	m.renderedLines = append(m.renderedLines, make([]string, lineCount)...)
 	rows := messageRowRange{Start: start, End: start + lineCount}
 	m.messageRowRanges = append(m.messageRowRanges, rows)
-	if packet.ID != "" {
+	if packet.ID != "" && lineCount>0 {
 		if m.messageRowsByID == nil {
 			m.messageRowsByID = make(map[string]messageRowRange)
 		}
@@ -864,9 +866,7 @@ func (m *model) resizeCachedMessageRows(index, newCount int) int {
 	if index < 0 || index >= len(m.messageRowRanges) {
 		return 0
 	}
-	if newCount < 1 {
-		newCount = 1
-	}
+	if newCount < 0 {newCount=0}
 	oldRows := m.messageRowRanges[index]
 	messageID := m.messages[index].ID
 	// A message can change its reply markers without changing its height.
@@ -893,7 +893,7 @@ func (m *model) resizeCachedMessageRows(index, newCount int) int {
 			m.messageRowsByID[id] = rows
 		}
 	}
-	m.messageRowsByID[messageID] = m.messageRowRanges[index]
+	if messageID!="" && newCount>0 {m.messageRowsByID[messageID] = m.messageRowRanges[index]}else{delete(m.messageRowsByID,messageID)}
 	m.renderWindowValid = false
 	return delta
 }
@@ -907,7 +907,7 @@ func (m *model) replaceCachedMessageRows(messageID string) (int, bool) {
 		return 0, false
 	}
 	index := sort.Search(len(m.messageRowRanges), func(i int) bool {
-		return m.messageRowRanges[i].Start >= rows.Start
+		return m.messageRowRanges[i].End > rows.Start
 	})
 	if index >= len(m.messageRowRanges) || m.messages[index].ID != messageID {
 		return 0, false
@@ -945,11 +945,11 @@ func (m *model) rebuildMessageCache() {
 	rowRanges := make([]messageRowRange, len(m.messages))
 	for index, message := range m.messages {
 		start := len(lines)
-		lineCount := max(1, m.renderPacketLineCount(message, m.width))
+		lineCount := m.renderPacketLineCount(message, m.width)
 		lines = append(lines, make([]string, lineCount)...)
 		rows := messageRowRange{Start: start, End: len(lines)}
 		rowRanges[index] = rows
-		if message.ID != "" {
+		if message.ID != "" && lineCount>0 {
 			messageRows[message.ID] = rows
 		}
 	}
@@ -1070,12 +1070,13 @@ func (m *model) clampScroll() {
 	if m.scroll > maxScroll {
 		m.scroll = maxScroll
 	}
+	if m.scroll==0{m.unreadBelow=false;m.unreadFlashGeneration++;m.unreadFlashPhase=0}
 	m.refreshRenderedWindow()
 	m.refreshMessageHover()
 }
 
 func (m model) scrollbarContains(x, y int) bool {
-	return x == m.chatScrollbarX() && y >= 2 && y <= 1+m.messageHeight()
+	return !m.cfg.HideScrollbars && x == m.chatScrollbarX() && y >= 2 && y <= 1+m.messageHeight()
 }
 
 func (m model) scrollbarThumb() (top, thumbHeight, trackHeight int) {

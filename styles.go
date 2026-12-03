@@ -90,7 +90,7 @@ func chatContentWidth(width int) int {
 
 func (m model) chatBorderStyle() lipgloss.Style {
 	style := m.styles.border
-	if narrowBordersHidden(m.width) {
+	if m.sideBordersHidden(m.width) {
 		style = style.BorderLeft(false).BorderRight(false)
 	}
 	return style
@@ -98,15 +98,38 @@ func (m model) chatBorderStyle() lipgloss.Style {
 
 func (m model) inputBoxStyle() lipgloss.Style {
 	style := m.styles.inputBox
-	if narrowBordersHidden(m.width) {
+	if m.sideBordersHidden(m.width) {
 		style = style.BorderLeft(false).BorderRight(false)
 	}
 	return style
 }
 
 func (m model) chatScrollbarX() int {
-	if narrowBordersHidden(m.width) {
+	// When hidden, the exclusive content boundary moves beyond the last cell.
+	if m.cfg.HideScrollbars{return m.themeBrowserContentStartX()+m.chatInnerWidth(m.width)}
+	if m.sideBordersHidden(m.width) {
 		return m.width - 1
 	}
 	return m.width - 2
+}
+
+func (m model) sideBordersHidden(width int) bool {
+	return m.cfg.compactModeValue()=="on" || narrowBordersHidden(width)
+}
+func (m model) chatInnerWidth(width int) int {
+	if m.sideBordersHidden(width){return max(1,width)}
+	return max(1,width-2)
+}
+func (m model) chatContentWidth(width int) int {
+	return max(1,m.chatInnerWidth(width)-m.scrollbarColumns())
+}
+
+func (m model) scrollbarColumns() int {
+	if m.cfg.HideScrollbars{return 0}
+	return 1
+}
+
+func (m model) renderScrollbarGlyph(style lipgloss.Style,glyph string) string {
+	if m.cfg.HideScrollbars{return ""}
+	return style.Render(glyph)
 }

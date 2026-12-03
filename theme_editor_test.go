@@ -359,3 +359,20 @@ func TestBuiltInThemePaletteIsReadOnlyButCloneIsAvailable(t *testing.T) {
 		t.Fatal("built-in theme does not expose Clone")
 	}
 }
+
+func TestMentionRGBAConvertsOnConfirmation(t *testing.T) {
+	m:=newThemeEditorTestModel(t)
+	m.cloneSelectedTheme()
+	m.beginThemeFieldEdit("background")
+	m.input.SetValue("#202020")
+	m.finishThemeFieldEdit()
+	m.beginThemeFieldEdit("mention_background_color")
+	m.input.SetValue("#FF000080")
+	m.finishThemeFieldEdit()
+	entry,ok:=m.selectedThemeEntry()
+	if !ok || entry.Preset.Colors.MentionBackgroundColor!="#901010"{t.Fatalf("RGBA conversion: %+v",entry.Preset.Colors)}
+	for _,tc:=range []struct{input,want string}{{"#ABCDEF00","#202020"},{"ABCDEFff","#ABCDEF"}}{
+		got,ok:=blendMentionColor(tc.input,"#202020")
+		if !ok || got!=tc.want{t.Fatalf("%s: %q",tc.input,got)}
+	}
+}

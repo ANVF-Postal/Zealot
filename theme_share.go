@@ -108,7 +108,7 @@ func (s *server) shareTheme(roomName string, sender *serverClient, preset *Theme
 
 // renderThemeShareLines is also the layout source for theme link hit testing.
 func (m model) renderThemeShareLines(packet Packet, width int) []string {
-	w := max(1, chatContentWidth(width))
+	w := max(1, m.chatContentWidth(width))
 	bg := m.messageBackground(packet)
 	normal := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.TextColor)).Background(bg)
 	muted := lipgloss.NewStyle().Foreground(lipgloss.Color(m.cfg.Theme.MutedTextColor)).Background(bg)
@@ -121,8 +121,8 @@ func (m model) renderThemeShareLines(packet Packet, width int) []string {
 			Background(lipgloss.Color(packet.Theme.Colors.Background)).
 			Bold(true)
 	}
-	nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(packet.User.Color)).Background(bg).Bold(true)
-	prefix := muted.Render("["+packet.Time.Local().Format("15:04")+"] ") +
+	nameStyle := lipgloss.NewStyle().Foreground(lipgloss.Color(m.displayUsernameColor(packet.User.Color))).Background(bg).Bold(true)
+	prefix := muted.Render(m.timestampPrefix(packet.Time,width)) +
 		nameStyle.Render(terminalSafeText(packet.User.Name)) + normal.Render(" sent a ")
 	link := accent.Render("[Theme]") + normal.Render("!")
 	var result []string
@@ -144,7 +144,7 @@ func (m model) renderThemeShareLines(packet Packet, width int) []string {
 func (m model) sharedThemeLinkAt(x, y int) (Packet, bool) {
 	if m.usersOpen || m.splashOpen || m.width < 1 { return Packet{}, false }
 	left := 0
-	if !narrowBordersHidden(m.width) { left = 1 }
+	if !m.sideBordersHidden(m.width) { left = 1 }
 	if x < left || x >= m.chatScrollbarX() { return Packet{}, false }
 	height := max(1, m.messageHeight()-1)
 	if y < 2 || y >= 2+height { return Packet{}, false }
