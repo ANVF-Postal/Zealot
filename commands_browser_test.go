@@ -297,3 +297,17 @@ func BenchmarkHandbookScrollAndRender(b *testing.B) {
 		_ = m.renderCommandsBrowser()
 	}
 }
+
+func TestHelpCommandOpensHandbookLocally(t *testing.T) {
+ for _,command:=range []string{"/help"," /HELP "} {
+  m:=newMessageInteractionTestModel(90)
+  m.client=nil // Any attempted network send would fail.
+  m.usersOpen=true
+  before:=len(m.messages)
+  if m.sendMessage(command,""){t.Fatal("help reported a sent message")}
+  if !m.commandsOpen || !m.splashOpen || m.usersOpen || m.commandsTab!=0 || m.commandsScroll!=0{t.Fatal("help did not open the handbook")}
+  if len(m.messages)!=before{t.Fatal("help appended a chat message")}
+ }
+ for _,entry:=range handbookPages[0].Entries{if entry.Command=="/help"{return}}
+ t.Fatal("help is missing from the handbook")
+}
