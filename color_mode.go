@@ -56,3 +56,16 @@ func (m model) handleColorProfile(msg tea.ColorProfileMsg)(tea.Model,tea.Cmd){
  if msg.Profile!=m.desiredColorProfile(){return m,m.colorProfileCommand()}
  return m,tea.ClearScreen
 }
+
+// detectedColorModeLabel describes the automatic profile, not the override.
+func (m model) detectedColorModeLabel() string {
+ if !m.terminalColorProfileKnown {return "[ DETECTING... ]"}
+ switch m.terminalColorProfile {
+ case colorprofile.TrueColor: return colorModeLabel("truecolor")
+ case colorprofile.ANSI256: return colorModeLabel("256")
+ case colorprofile.ANSI: return colorModeLabel("16")
+ case colorprofile.ASCII: return colorModeLabel("monochrome")
+ case colorprofile.NoTTY: return "[ NO TTY ]"
+ default: return "[ UNKNOWN ]"
+ }
+}

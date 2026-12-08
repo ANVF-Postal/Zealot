@@ -42,6 +42,12 @@ func (m *model) sendMessage(text string, replyTo string) bool {
 	if len(fields) == 0 {
 		return false
 	}
+	// Help is a local navigation command, never a room message.
+	if strings.EqualFold(fields[0], "/help") && len(fields)==1 {
+		m.usersOpen = false
+		m.openCommandsBrowser()
+		return false
+	}
 	// ChatFX controls are local actions or dedicated FX packets, never
 	// public text or whisper replies. Handle them before reply routing.
 	if command := strings.ToLower(fields[0]); isChatFXCommand(command) {

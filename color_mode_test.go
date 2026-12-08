@@ -38,3 +38,29 @@ func TestColorModePersistenceAndDefaults(t *testing.T){
  m.optionsActions()[2].action()
  if normalizeColorMode(m.optionsDraft.ColorMode)!="auto"{t.Fatal("defaults did not restore Auto")}
 }
+
+func TestDetectedColorModeReadout(t *testing.T) {
+ m:=newModel(defaultConfig(),"default",false,nil)
+ if m.detectedColorModeLabel()!="[ DETECTING... ]"{t.Fatal("missing initial detection state")}
+ m.terminalColorProfileKnown=true
+ m.cfg.ColorMode="16"
+ m.openOptionsBrowser()
+ m.selectOptionsCategory(4)
+ for _,tc:=range []struct{profile colorprofile.Profile;label string}{
+  {colorprofile.TrueColor,"[ TRUECOLOR ]"},
+  {colorprofile.ANSI256,"[ 256 ]"},
+  {colorprofile.ANSI,"[ 16 ]"},
+  {colorprofile.ASCII,"[ MONOCHROME ]"},
+  {colorprofile.NoTTY,"[ NO TTY ]"},
+  {colorprofile.Unknown,"[ UNKNOWN ]"},
+ }{
+  m.terminalColorProfile=tc.profile
+  found:=false
+  for i,row:=range m.optionsRows(){
+   if row.label!="Detected color mode"{continue}
+   found=true
+   if i==0 || m.optionsRows()[i-1].label!="Color mode" || row.value!=tc.label || row.change!=nil || row.action!=nil{t.Fatalf("incorrect readout: %s",row.value)}
+  }
+  if !found{t.Fatal("missing readout")}
+ }
+}
