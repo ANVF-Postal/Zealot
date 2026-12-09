@@ -22,7 +22,7 @@ Zealot was designed to solve a very specific problem of direct messaging between
 
 -User join and leave messages
 
--Per-user settings file to customize Zealot
+-Fully featured options menu (and `toml` config file)
 
 -Ephemeral messaging: Send terminal outputs straight to Zealot from command line
 
@@ -45,4 +45,4 @@ However, Zealot's architecture leaves limited usable data behind to be analyzed.
 Important reminder: If an attacker gains either remote or physical access to the system, all data is compromised. While zealot chats do not live forever, they can be intercepted and saved unencrypted if Zealot is used on a compromised system.
 
 # AI Coded?
-This project made extensive use of AI programming, primarily from ChatGPT. While many may scoff at this among all the vibe-coded apps we're seeing pop up everywhere, allow me to say this: I'm not a programmer. I could spend a year learning to code and then many weeks creating Zealot while constantly consulting google for bugs, dealing with compiler errors, or maybe just getting fed up and dropping the project entirely. AI graciously allows non-programmers to execute their ideas for software and give the results away to you. Zealot was human-designed, not prompted with "Write me a secure chat app. Make no mistakes". Everything from the way word-wrapping works, to the general UI layout, to the behaviors of buttons and other featured were designed by me, a human.
+This project made extensive use of AI programming, primarily from ChatGPT. While many may scoff at this among all the vibe-coded apps we're seeing pop up everywhere, allow me to say this: I'm not a programmer. I could spend a year learning to code and then many weeks creating Zealot while constantly consulting google for bugs, dealing with compiler errors, or maybe just getting fed up and dropping the project entirely. AI graciously allows non-programmers to execute their ideas for software and give the results away to you. Zealot was human-designed, not prompted with "Write me a secure chat app. Make no mistakes". Everything from the way word-wrapping works, to the general UI layout, to the behaviors of buttons and other features were designed by me, a human.
