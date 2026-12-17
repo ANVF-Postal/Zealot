@@ -34,6 +34,8 @@
 - Directory rows: name, online count, history status. Ordinary names use Main
   text, selected names Accent. Private names use Mention highlight as their
   background, selected or not. History Off uses Muted text; On uses Accent.
+- Names may contain spaces; existing underscored identifiers display with spaces
+  and quoted CLI names normalize to the same identifier.
 - Single click selects, double click joins, Enter and dedicated [Join] join.
   Retain selection by room ID as lists refresh. Compact mode hides the info
   pane; a separate > affordance opens it in the entire chat viewport, and
@@ -47,20 +49,27 @@
   scoped to a room, or explicitly discard with confirmation; never send an
   old room's draft or reply into another room.
 
-## Persistent rooms (later stage)
+## Persistent rooms (implemented)
 
 - Default persistence off. Persistent rooms stay in daemon RAM when empty.
   History-enabled persistent rooms retain history until closure; no-history
   persistent rooms do not start storing chat on the daemon.
 - Optional idle close: start on last membership departure, cancel/reset on
   any join, display deadline/countdown in Room Info. Default 24h when enabled;
-  allow an explicit never setting, bounded by server capacity/admin cleanup.
-- Establish ownership via verified OS credentials where supported or a
-  securely held owner capability, not a mutable display name.
+  allow an explicit never setting. The UI offers 1h, 24h, 7d, 30d and Never;
+  enabling persistence initially selects 24h. A daemon-wide limit of 128
+  persistent rooms bounds indefinite empty-room accumulation.
+- Ownership uses verified Unix peer user IDs on Linux, macOS and FreeBSD.
+  A different display name does not change ownership, and clients sharing
+  an OS account share that identity. On transports without peer credentials,
+  a random per-room capability is kept only in client RAM; exiting loses it.
+  Future work: explicit ownership transfer.
 - Owner can close or configure persistence, timeout and closure permissions
   through the Online users panel. Creation may extend closure permission to
   any current member. History policy remains immutable. Confirm closing an
-  occupied room and redirect its members to default. Protect stale room IDs.
+  occupied room and redirect its foreground clients to default; background
+  clients release that room without interrupting their current room. Older
+  clients will disconnect. Protect stale room IDs.
 
 ## Private rooms (later stage)
 

@@ -102,6 +102,27 @@ func (m model) handleRoomNetwork(event roomNetworkMsg) (tea.Model, tea.Cmd) {
 		// a new room, even one recreated with the same name.
 		return m, nil
 	}
+	if packet, ok := event.msg.(messageReceivedMsg); ok && packet.Type == "room_closed" && packet.RoomID == event.client.initialPacket.RoomID {
+		delete(m.roomOwnerTokens, packet.RoomID)
+		for name, joined := range m.roomMemberships {
+			if joined == membership {
+				delete(m.roomMemberships, name)
+				break
+			}
+		}
+		m.roomConnections.remove(event.client)
+		if event.client == m.client {
+			m.connected = false
+			m.roomCloseRedirect = roomDisplayName(RoomInfo{Name: m.room})
+			m.roomControlView = false
+			if !m.roomJoinPending {
+				return m.redirectFromClosedRoom()
+			}
+		} else if m.roomsOpen {
+			m.requestRooms()
+		}
+		return m, nil
+	}
 	if _, closed := event.msg.(connectionClosedMsg); closed {
 		for name, joined := range m.roomMemberships {
 			if joined == membership {
@@ -149,11 +170,11 @@ func (m *model) beginRoomJoin(info RoomInfo, action string, history bool) tea.Cm
 	if m.roomJoinPending {
 		return nil
 	}
-	if !m.connected || m.client == nil || !m.client.initialPacket.RoomBrowser {
+	if (!m.connected && m.roomCloseRedirect == "") || m.client == nil || !m.client.initialPacket.RoomBrowser {
 		m.roomJoinError = "Room browsing requires an updated Zealot daemon."
 		return nil
 	}
-	if action == "join" && info.Name == m.room {
+	if action == "join" && info.Name == m.room && m.connected {
 		m.splashOpen = false
 		m.roomsOpen = false
 		m.roomRefreshGeneration++
@@ -162,15 +183,21 @@ func (m *model) beginRoomJoin(info RoomInfo, action string, history bool) tea.Cm
 	}
 	if action == "join" {
 		if joined := m.roomMemberships[info.Name]; joined != nil && (info.ID == "" || info.ID == joined.client.initialPacket.RoomID) {
-			return m.activateRoom(joined, false)
+			cmd := m.activateRoom(joined, false)
+			if m.connected || m.roomCloseRedirect == "" {
+				return cmd
+			}
+			m.roomConnections.remove(joined.client)
+			delete(m.roomMemberships, info.Name)
 		}
 	}
 	m.roomJoinPending = true
 	m.roomJoinError = ""
 	user := User{Name: m.cfg.Name, Color: m.cfg.UserColor}
 	connections := m.roomConnections
+	ownerToken := m.roomOwnerTokens[info.ID]
 	return func() tea.Msg {
-		client, err := connectBrowserRoom(info, user, action, history)
+		client, err := connectBrowserRoom(info, user, action, history, ownerToken)
 		if err == nil && !connections.add(client) {
 			return roomJoinResult{info: info, err: fmt.Errorf("session closed")}
 		}
@@ -182,6 +209,13 @@ func (m model) finishRoomJoin(result roomJoinResult) (tea.Model, tea.Cmd) {
 	m.roomJoinPending = false
 	if result.err != nil {
 		m.roomJoinError = result.err.Error()
+		if m.roomCloseRedirect != "" && result.info.Name != "lobby" {
+			return m.redirectFromClosedRoom()
+		}
+		if m.roomCloseRedirect != "" {
+			m.status = "Room closed; reconnect to default"
+			m.roomCloseRedirect = ""
+		}
 		return m, nil
 	}
 	client := result.client
@@ -193,6 +227,7 @@ func (m model) finishRoomJoin(result roomJoinResult) (tea.Model, tea.Cmd) {
 		m.roomConnections.remove(client)
 		return m, tea.Quit
 	}
+	m.captureRoomOwnership(client)
 	name := client.initialPacket.Room
 	if previous := m.roomMemberships[name]; previous != nil {
 		// An existing room instance has been replaced. Never combine histories.
@@ -203,10 +238,14 @@ func (m model) finishRoomJoin(result roomJoinResult) (tea.Model, tea.Cmd) {
 		state: roomViewState{
 			room: name, roomExplicit: name != "lobby",
 			historyEnabled: client.initialPacket.AddHistory,
+			roomOwner:      client.initialPacket.RoomOwnerToken != "",
 			user:           client.initialPacket.User,
 			typing:         make(map[string]User),
 			privateTyping:  make(map[string]User),
 		},
+	}
+	if client.initialPacket.RoomSettings != nil {
+		joined.state.roomSettings = *client.initialPacket.RoomSettings
 	}
 	m.roomMemberships[name] = joined
 	cmd := m.activateRoom(joined, true)
@@ -229,6 +268,10 @@ func (m *model) activateRoom(joined *roomMembership, fresh bool) tea.Cmd {
 		previous.state = m.roomViewState
 		_ = previous.client.send(Packet{Type: "away", Away: true})
 	}
+	if m.roomCreating {
+		m.cancelRoomCreation()
+	}
+	m.roomCreating = false
 	m.client = joined.client
 	m.roomViewState = joined.state
 	m.roomJoinError = ""
@@ -241,6 +284,9 @@ func (m *model) activateRoom(joined *roomMembership, fresh bool) tea.Cmd {
 	m.roomRailDrag = 0
 	m.splashOpen = false
 	m.usersOpen = false
+	m.roomControlView = false
+	m.roomCloseConfirm = false
+	m.roomControlStatus = ""
 	m.usersScroll = 0
 	m.longReader = nil
 	m.longReaderLines = nil
@@ -282,9 +328,27 @@ func (m *model) activateRoom(joined *roomMembership, fresh bool) tea.Cmd {
 	m.resizeInput()
 	m.rebuildMessageCache()
 	m.clampScroll()
+	if m.roomCloseRedirect != "" {
+		m.appendMessage(Packet{Type: "system", Text: "Room " + m.roomCloseRedirect + " was closed.", Time: time.Now().UTC()})
+		m.roomCloseRedirect = ""
+	}
 	var read tea.Cmd
 	if fresh {
 		read = readRoomPacket(m.client)
 	}
 	return tea.Batch(read, m.startCursorBlink(), m.ensureChatFXTick())
+}
+
+func (m *model) captureRoomOwnership(client *wireClient) {
+	if token := client.initialPacket.RoomOwnerToken; token != "" && client.initialPacket.RoomID != "" {
+		if m.roomOwnerTokens == nil {
+			m.roomOwnerTokens = make(map[string]string)
+		}
+		m.roomOwnerTokens[client.initialPacket.RoomID] = token
+	}
+}
+
+func (m model) redirectFromClosedRoom() (tea.Model, tea.Cmd) {
+	cmd := m.beginRoomJoin(RoomInfo{Name: "lobby"}, "join", false)
+	return m, cmd
 }

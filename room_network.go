@@ -129,6 +129,20 @@ func (m *model) applyRoomNetwork(msg tea.Msg, foreground bool) tea.Cmd {
 			}
 			m.historyEnabled = packet.AddHistory
 
+		case "room_settings":
+			if packet.RoomSettings != nil && m.client != nil && packet.RoomID == m.client.initialPacket.RoomID {
+				m.roomSettings = *packet.RoomSettings
+				if foreground {
+					m.roomControlStatus = "Settings updated."
+					if m.roomControlView && !m.canManageRoom() {
+						m.closeRoomControl()
+					}
+				}
+			}
+		case "room_control_error":
+			if foreground {
+				m.roomControlStatus = packet.Text
+			}
 		case "history_state":
 			m.historyEnabled = packet.AddHistory
 

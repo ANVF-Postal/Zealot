@@ -30,6 +30,15 @@ type RoomInfo struct {
 	Away           int    `json:"away"`
 	HistoryEnabled bool   `json:"history_enabled"`
 	Users          []User `json:"users,omitempty"`
+	Settings RoomSettings `json:"settings"`
+	IdleDeadline *time.Time `json:"idle_deadline,omitempty"`
+}
+
+// RoomSettings are daemon-controlled and do not change the history policy.
+type RoomSettings struct {
+ Persistent bool `json:"persistent,omitempty"`
+ AutoCloseSeconds int `json:"auto_close_seconds,omitempty"`
+ AnyoneCanClose bool `json:"anyone_can_close,omitempty"`
 }
 
 // PollData is a per-viewer snapshot. Vote totals are withheld until that
@@ -51,6 +60,9 @@ type PollData struct {
 type Packet struct {
 	Type       string    `json:"type"`
 	RoomBrowser bool     `json:"room_browser,omitempty"`
+	RoomLifecycle bool `json:"room_lifecycle,omitempty"`
+	RoomSettings *RoomSettings `json:"room_settings,omitempty"`
+	RoomOwnerToken string `json:"room_owner_token,omitempty"`
 	RoomAction string    `json:"room_action,omitempty"`
 	RoomID     string    `json:"room_id,omitempty"`
 	Rooms      []RoomInfo `json:"rooms,omitempty"`

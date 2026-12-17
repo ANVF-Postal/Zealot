@@ -36,6 +36,8 @@ type serverClient struct {
 	whisperTarget string
 	ephemeral bool
 	away      bool
+	conn net.Conn
+	owner bool
 }
 
 type roomState struct {
@@ -43,6 +45,13 @@ type roomState struct {
 	messages       []Packet
 	clients        map[string]*serverClient
 	historyEnabled bool
+	settings RoomSettings
+	ownerToken string
+	ownerUID uint32
+	ownerUIDKnown bool
+	idleDeadline time.Time
+	idleTimer *time.Timer
+	closing bool
 	polls map[string]*pollState
 	pollSequence int
 	fx chatFXState
@@ -197,8 +206,10 @@ func (s *server) handle(conn net.Conn) {
 		room:      roomName,
 		user:      user,
 		ephemeral: hello.Ephemeral,
+		conn: conn,
 	}
 
+	uid, uidKnown := roomPeerUID(conn)
 	s.mu.Lock()
 	room, exists := s.rooms[roomName]
 	// Browser operations are intentionally stricter than legacy CLI joins.
@@ -227,9 +238,28 @@ func (s *server) handle(conn net.Conn) {
 		s.mu.Unlock()
 		return
 	}
+	if !exists && hello.RoomSettings != nil && hello.RoomSettings.Persistent && s.persistentRoomCountLocked() >= maxPersistentRooms {
+		s.mu.Unlock()
+		_ = encoder.Encode(Packet{Type:"room_error",Text:"The daemon's persistent room limit has been reached."})
+		_ = writer.Flush()
+		return
+	}
 	if !exists {
 		room = s.room(roomName, hello.AddHistory)
+		if hello.RoomSettings != nil {
+			room.settings = *hello.RoomSettings
+		}
 	}
+	if roomName != "lobby" && !client.ephemeral {
+		client.owner = room.claimOwner(uid, uidKnown, hello.RoomOwnerToken)
+	}
+	var ownerToken string
+	if client.owner {
+		ownerToken = room.ownerToken
+	}
+	s.cancelRoomIdleLocked(room)
+	settings := room.settings
+
 	user.Name = uniqueUserName(room, user.Name)
 	client.user = user
 	room.clients[client.id] = client
@@ -247,6 +277,9 @@ func (s *server) handle(conn net.Conn) {
 	writeErr := client.enc.Encode(Packet{
 		Type:       "welcome",
 		RoomBrowser: true,
+		RoomLifecycle: true,
+		RoomOwnerToken: ownerToken,
+		RoomSettings: &settings,
 		RoomID: room.id,
 		Room:       roomName,
 		User:       client.user,
@@ -325,7 +358,7 @@ func (s *server) handle(conn net.Conn) {
 		)
 	}
 	s.mu.Lock()
-	onlineCount := len(s.rooms[roomName].clients)
+	onlineCount := len(room.clients)
 	s.mu.Unlock()
 
 	s.broadcast(roomName, Packet{
@@ -342,7 +375,17 @@ func (s *server) handle(conn net.Conn) {
 			return
 		}
 
+		s.mu.Lock()
+		closing := room.closing
+		s.mu.Unlock()
+		if closing {
+			continue
+		}
 		switch packet.Type {
+		case "room_settings":
+			s.configureRoom(client, packet)
+		case "room_close":
+			s.closeRoom(client, packet)
 		case "list_rooms":
 			client.send(Packet{Type: "rooms", Rooms: s.listRooms()})
 		case "room_info":
@@ -691,7 +734,7 @@ func (s *server) removeClient(
 
 	room := s.rooms[client.room]
 
-	if room == nil {
+	if room == nil || room.clients[client.id] != client {
 		s.mu.Unlock()
 		return
 	}
@@ -700,14 +743,19 @@ func (s *server) removeClient(
 
 	remaining := len(room.clients)
 
+	closing := room.closing
 	if remaining == 0 {
-		// Destroy the room and its entire message history.
-		delete(s.rooms, client.room)
+		if closing || !room.settings.Persistent || client.room == "lobby" {
+			s.cancelRoomIdleLocked(room)
+			delete(s.rooms, client.room)
+		} else {
+			s.startRoomIdleLocked(client.room, room)
+		}
 	}
 
 	s.mu.Unlock()
 
-	if remaining > 0 {
+	if remaining > 0 && !closing {
 		if client.typing {
 			s.broadcast(client.room, Packet{
 				Type:   "typing",
@@ -876,6 +924,10 @@ func cleanRoom(room string) string {
 	var b strings.Builder
 
 	for _, r := range room {
+		if r == ' ' {
+			b.WriteByte('_')
+			continue
+		}
 		if (r >= 'a' && r <= 'z') ||
 			(r >= 'A' && r <= 'Z') ||
 			(r >= '0' && r <= '9') ||

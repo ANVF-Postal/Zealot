@@ -215,6 +215,8 @@ func (m model) Update(
 	switch mouse := msg.(type) {
 	case tea.MouseClickMsg:
 		if m.cfg.DisableMouse{return m,nil}
+		if m.usersOpen && m.roomControlView && mouse.Button==tea.MouseLeft && mouse.Y!=m.height-1 {m.roomControlClick(mouse.X,mouse.Y);return m,nil}
+		if mouse.Button==tea.MouseLeft && m.roomControlButtonContains(mouse.X,mouse.Y) {m.openRoomControl();return m,nil}
 		if m.roomsOpen && mouse.Button==tea.MouseLeft {
 			if mouse.Y==0 || mouse.Y>=2 && mouse.Y<2+m.messageHeight() {
 				cmd:=m.roomBrowserClick(mouse.X,mouse.Y)
@@ -398,6 +400,7 @@ func (m model) Update(
 				m.closeLongReader()
 			}
 			m.usersOpen = true
+			m.closeRoomControl()
 			m.usersScroll = 0
 			m.usersScrollDragging = false
 			m.usersScrollbarHoldDirection = 0
@@ -945,6 +948,7 @@ func (m model) Update(
 	// Keyboard shortcuts
 	// -------------------------------------------------------------------------
 
+	if _,ok:=msg.(tea.PasteMsg);ok && m.usersOpen && m.roomControlView {return m,nil}
 	if paste, ok := msg.(tea.PasteMsg); ok && m.roomsOpen {
 		if m.roomCreating {
 			var cmd tea.Cmd
@@ -957,6 +961,8 @@ func (m model) Update(
 	previousInputHeight := m.input.Height()
 
 	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
+		if m.usersOpen && m.roomControlView && keyMsg.Keystroke()!="ctrl+c" && keyMsg.Keystroke()!="ctrl+q" {m.roomControlKey(keyMsg);return m,nil}
+		if m.usersOpen && !m.roomControlView && keyMsg.Keystroke()=="ctrl+s" && m.canManageRoom() {m.openRoomControl();return m,nil}
 		if m.roomsOpen && keyMsg.Keystroke()!="ctrl+c" && keyMsg.Keystroke()!="ctrl+q" {
 			cmd:=m.roomBrowserKey(keyMsg)
 			return m,cmd

@@ -48,7 +48,7 @@ func (m model) renderHeader() string {
 
 	title := "ZEALOT"
 	if m.roomExplicit {
-		title = "ZEALOT — " + m.room
+		title = "ZEALOT — " + roomDisplayName(RoomInfo{Name:m.room})
 	}
 	rightLabel := fmt.Sprintf("Online: %d", m.onlineCount)
 	if m.usersOpen || m.splashOpen {
@@ -109,6 +109,7 @@ func (m model) View() tea.View {
 		return m.renderViewWithChat(header, m.renderLongReaderPanel(), false, false)
 	}
 
+	if m.usersOpen && m.roomControlView { return m.renderViewWithChat(header,m.renderRoomControl(),true,false) }
 	if m.usersOpen {
 		// The existing chat pane becomes the roster. The heading uses a clean
 		// full-width background row; the scrollbar occupies the far-right
@@ -129,7 +130,7 @@ func (m model) View() tea.View {
 
 		rosterRows := make([]string, 0, m.messageHeight())
 		heading := m.styles.accent.Render("  Online users:")
-		heading = padANSIToWidth(heading, textWidth, rowFill)
+		if m.canManageRoom() { heading = m.roomHead(heading,m.styles.accent.Render("[Settings]"),textWidth) } else { heading = padANSIToWidth(heading, textWidth, rowFill) }
 		rosterRows = append(rosterRows, heading+m.renderScrollbarGlyph(scrollbarStyle,"^"))
 
 		for len(visible) < visibleUsers {

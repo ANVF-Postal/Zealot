@@ -35,6 +35,11 @@ func roomInfoLocked(name string, room *roomState, includeUsers bool) RoomInfo {
 	if room != nil {
 		info.ID = room.id
 		info.HistoryEnabled = room.historyEnabled
+		info.Settings = room.settings
+		if !room.idleDeadline.IsZero() {
+			deadline := room.idleDeadline
+			info.IdleDeadline = &deadline
+		}
 		info.Online = len(room.clients)
 		for _, member := range room.clients {
 			if member.away {
@@ -56,7 +61,7 @@ func (s *server) listRooms() []RoomInfo {
 	rooms := make([]RoomInfo, 0, len(s.rooms)+1)
 	rooms = append(rooms, roomInfoLocked("lobby", s.rooms["lobby"], false))
 	for name, room := range s.rooms {
-		if name != "lobby" {
+		if name != "lobby" && !room.closing {
 			rooms = append(rooms, roomInfoLocked(name, room, false))
 		}
 	}
@@ -77,7 +82,7 @@ func (s *server) inspectRoom(name, id string) *RoomInfo {
 	if room == nil && (name != "lobby" || id != "") {
 		return nil
 	}
-	if room != nil && id != "" && room.id != id {
+	if room != nil && (room.closing || id != "" && room.id != id) {
 		return nil
 	}
 	info := roomInfoLocked(name, room, true)
@@ -87,6 +92,17 @@ func (s *server) inspectRoom(name, id string) *RoomInfo {
 // validateRoomAction is called with the server lock held. The original CLI
 // hello (no action) remains join-or-create and retains its history rules.
 func validateRoomAction(hello Packet, name string, room *roomState, exists bool) error {
+	if room != nil && room.closing {
+		return fmt.Errorf("this room is closing")
+	}
+	if hello.RoomSettings != nil {
+		if hello.RoomAction != "create" || name == "lobby" || hello.Ephemeral {
+			return fmt.Errorf("room settings are only accepted when creating a room")
+		}
+		if err := validateRoomSettings(*hello.RoomSettings); err != nil {
+			return err
+		}
+	}
 	switch hello.RoomAction {
 	case "":
 		return nil
@@ -105,7 +121,7 @@ func validateRoomAction(hello Packet, name string, room *roomState, exists bool)
 			return fmt.Errorf("this room has been recreated; refresh the room list")
 		}
 	case "create":
-		if hello.Room != name || name == "" || name == "lobby" {
+		if !validRoomName(hello.Room) || name == "" || name == "lobby" {
 			return fmt.Errorf("choose a valid, non-default room name")
 		}
 		if exists {

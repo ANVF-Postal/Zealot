@@ -111,12 +111,14 @@ func connectToServer(
 
 // Browser joins never start a second daemon. The running process must support
 // the new handshake, and a failed join leaves the previous connection intact.
-func connectBrowserRoom(info RoomInfo, user User, action string, history bool) (*wireClient, error) {
+func connectBrowserRoom(info RoomInfo, user User, action string, history bool, ownerToken string) (*wireClient, error) {
 	conn, err := net.DialTimeout("unix", socketPath, 5*time.Second)
 	if err != nil {
 		return nil, err
 	}
-	client, err := handshakeRoom(conn, Packet{Type: "hello", Room: info.Name, RoomID: info.ID, RoomAction: action, User: user, AddHistory: history})
+	hello := Packet{Type: "hello", Room: info.Name, RoomID: info.ID, RoomAction: action, User: user, AddHistory: history, RoomOwnerToken: ownerToken}
+	if action == "create" && info.Settings != (RoomSettings{}) { hello.RoomSettings = &info.Settings }
+	client, err := handshakeRoom(conn, hello)
 	if err != nil {
 		return nil, err
 	}

@@ -158,7 +158,7 @@ func TestDirectoryBrowserJoinAndCreateAreDistinct(t *testing.T) {
 		{Room: "existing", RoomAction: "join", RoomID: "stale"},
 		{Room: "existing", RoomAction: "create"},
 		{Room: "existing", RoomAction: "join", AddHistory: true},
-		{Room: "bad name", RoomAction: "create"},
+		{Room: "bad!name", RoomAction: "create"},
 		{Room: "lobby", RoomAction: "create"},
 	} {
 		p := startRoomTestPeer(t, s, hello)

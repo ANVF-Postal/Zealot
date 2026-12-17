@@ -283,7 +283,7 @@ func (m model) splashRows() []string {
 		return strings.Repeat(" ", padding) + value
 	}
 
-	room := m.room
+	room := roomDisplayName(RoomInfo{Name:m.room})
 	if !m.roomExplicit {
 		room = "default"
 	}

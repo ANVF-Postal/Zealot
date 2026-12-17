@@ -32,6 +32,7 @@ type roomBrowserState struct {
 	roomLastClickAt                       time.Time
 	roomCreating                          bool
 	roomCreateHistory                     bool
+	roomCreateSettings                    RoomSettings
 	roomDraftBackup                       string
 	roomReplyBackup                       string
 }
@@ -198,7 +199,7 @@ func roomDisplayName(room RoomInfo) string {
 	if room.Name == "lobby" {
 		return "default"
 	}
-	return room.Name
+	return strings.ReplaceAll(room.Name, "_", " ")
 }
 
 func (m model) roomInfoRows() []string {
@@ -212,7 +213,18 @@ func (m model) roomInfoRows() []string {
 	rows := []string{m.styles.accent.Render(roomDisplayName(info)),
 		m.styles.app.Render(fmt.Sprintf("Online users: %d", info.Online)),
 		m.styles.app.Render("History: " + map[bool]string{true: "Enabled", false: "Disabled"}[info.HistoryEnabled]),
-		m.styles.app.Render("Persistent: No"),
+		m.styles.app.Render("Persistent: " + yesNo(info.Settings.Persistent)),
+	}
+	if info.Settings.Persistent {
+		if info.Settings.AutoCloseSeconds > 0 {
+			if info.IdleDeadline != nil {
+				rows = append(rows, m.styles.app.Render("Closes in: "+roomDurationLabel(max(0, int(time.Until(*info.IdleDeadline).Seconds())))))
+			} else {
+				rows = append(rows, m.styles.app.Render("Auto-close: "+roomDurationLabel(info.Settings.AutoCloseSeconds)+" when empty"))
+			}
+		} else {
+			rows = append(rows, m.styles.app.Render("Auto-close: Never"))
+		}
 	}
 	if info.Name == m.room {
 		rows = append(rows, m.styles.system.Render("Currently connected"))
@@ -363,18 +375,18 @@ func (m model) renderRoomBrowser() string {
 	bg := lipgloss.Color(m.cfg.Theme.Background)
 	var content string
 	if m.roomCreating {
-		history := "[ OFF ]"
-		if m.roomCreateHistory {
-			history = "[ ON ]"
-		}
 		rows := []string{
-			m.styles.accent.Render("CREATE ROOM"), "",
+			m.styles.accent.Render("CREATE ROOM"),
 			m.styles.app.Render("Enter room name in the message box."),
-			m.styles.app.Render("History: ") + m.styles.accent.Render(history),
-			m.styles.status.Render("Tab toggles history. Enter creates and joins."),
-			m.styles.accent.Render("[Cancel] [Create & Join]"),
-			m.styles.status.Render(m.roomJoinError),
+			m.styles.app.Render("History (Tab): ") + m.styles.accent.Render(onOff(m.roomCreateHistory)),
 		}
+		if m.client != nil && m.client.initialPacket.RoomLifecycle {
+			rows = append(rows,
+				m.styles.app.Render("Persistent (F2): ")+m.styles.accent.Render(onOff(m.roomCreateSettings.Persistent)),
+				m.styles.app.Render("Auto-close (F3): ")+m.styles.accent.Render(autoCloseLabel(m.roomCreateSettings)),
+				m.styles.app.Render("Anyone can close (F4): ")+m.styles.accent.Render(onOff(m.roomCreateSettings.AnyoneCanClose)))
+		}
+		rows = append(rows, m.styles.accent.Render("[Cancel] [Create & Join]"), m.styles.status.Render(m.roomJoinError))
 		content = strings.Join(fitThemeRows(rows, height, m.chatInnerWidth(m.width), bg), "\n")
 	} else if right == 0 {
 		rows := m.renderRoomList(left, height)
@@ -405,6 +417,7 @@ func (m *model) beginRoomCreation() {
 	}
 	m.roomCreating = true
 	m.roomCreateHistory = false
+	m.roomCreateSettings = RoomSettings{}
 	m.roomDraftBackup = m.input.Value()
 	m.roomReplyBackup = m.replyTargetID
 	m.replyTargetID = ""
@@ -437,13 +450,14 @@ func (m *model) cancelRoomCreation() {
 }
 func (m *model) finishRoomCreation() tea.Cmd {
 	name := strings.TrimSpace(m.input.Value())
-	if name == "" || name != cleanRoom(name) || name == "lobby" {
-		m.roomJoinError = "Use 1–64 letters, digits, hyphens or underscores."
+	if !validRoomName(name) || cleanRoom(name) == "lobby" {
+		m.roomJoinError = "Use 1–64 letters, digits, spaces, hyphens or underscores."
 		return nil
 	}
 	history := m.roomCreateHistory
+	settings := m.roomCreateSettings
 	m.cancelRoomCreation()
-	return m.beginRoomJoin(RoomInfo{Name: name}, "create", history)
+	return m.beginRoomJoin(RoomInfo{Name: cleanRoom(name), Settings: settings}, "create", history)
 }
 func (m *model) roomBrowserKey(key tea.KeyPressMsg) tea.Cmd {
 	if m.roomCreating {
@@ -452,6 +466,17 @@ func (m *model) roomBrowserKey(key tea.KeyPressMsg) tea.Cmd {
 			m.cancelRoomCreation()
 		case "tab":
 			m.roomCreateHistory = !m.roomCreateHistory
+		case "f2", "f3", "f4":
+			if m.client != nil && m.client.initialPacket.RoomLifecycle {
+				switch key.Keystroke() {
+				case "f2":
+					togglePersistence(&m.roomCreateSettings)
+				case "f3":
+					cycleAutoClose(&m.roomCreateSettings)
+				case "f4":
+					m.roomCreateSettings.AnyoneCanClose = !m.roomCreateSettings.AnyoneCanClose
+				}
+			}
 		case "enter":
 			return m.finishRoomCreation()
 		default:
@@ -564,10 +589,22 @@ func (m *model) roomBrowserClick(x, y int) tea.Cmd {
 		return nil
 	}
 	if m.roomCreating {
-		if row == 3 {
+		if row == 2 {
 			m.roomCreateHistory = !m.roomCreateHistory
 		}
-		if row == 5 {
+		actionRow := 3
+		if m.client != nil && m.client.initialPacket.RoomLifecycle {
+			actionRow = 6
+			switch row {
+			case 3:
+				togglePersistence(&m.roomCreateSettings)
+			case 4:
+				cycleAutoClose(&m.roomCreateSettings)
+			case 5:
+				m.roomCreateSettings.AnyoneCanClose = !m.roomCreateSettings.AnyoneCanClose
+			}
+		}
+		if row == actionRow {
 			if x < 8 {
 				m.cancelRoomCreation()
 			} else {

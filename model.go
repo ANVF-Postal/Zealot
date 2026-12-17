@@ -19,6 +19,8 @@ type roomViewState struct {
 	room         string
 	roomExplicit   bool
 	historyEnabled bool
+	roomSettings RoomSettings
+	roomOwner bool
 	user           User
 	onlineCount    int
 	onlineUsers  []User
@@ -56,6 +58,12 @@ type model struct {
 	roomMemberships map[string]*roomMembership
 	roomConnections *roomConnectionSet
 	roomJoinPending bool
+	roomOwnerTokens map[string]string
+	roomControlView bool
+	roomControlSelected int
+	roomControlStatus string
+	roomCloseConfirm bool
+	roomCloseRedirect string
 	roomsOpen bool
 	roomJoinError string
 
@@ -320,6 +328,10 @@ func newModel(
 	}
 	if client != nil {
 		m.roomConnections = newRoomConnectionSet(client)
+		m.roomOwnerTokens = make(map[string]string)
+		m.captureRoomOwnership(client)
+		m.roomOwner = client.initialPacket.RoomOwnerToken != ""
+		if client.initialPacket.RoomSettings != nil { m.roomSettings = *client.initialPacket.RoomSettings }
 		m.roomMemberships = map[string]*roomMembership{room: {client: client}}
 	}
 	return m
