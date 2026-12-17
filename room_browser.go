@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"sort"
 	"strings"
 	"time"
 
@@ -15,6 +16,7 @@ type roomRefreshMsg struct{ generation int }
 
 type roomBrowserState struct {
 	roomEntries                           []RoomInfo
+	roomSort                              roomSortField
 	roomSelected                          int
 	roomScroll                            int
 	roomDetails                           *RoomInfo
@@ -32,6 +34,8 @@ type roomBrowserState struct {
 	roomLastClickAt                       time.Time
 	roomCreating                          bool
 	roomCreateHistory                     bool
+	roomCreateFocus                       int
+	roomCreateScroll                      int
 	roomCreateSettings                    RoomSettings
 	roomDraftBackup                       string
 	roomReplyBackup                       string
@@ -109,9 +113,12 @@ func (m *model) requestRoomInfo() {
 
 func (m *model) updateRoomDirectory(rooms []RoomInfo) {
 	old, had := m.selectedRoom()
-	m.roomEntries = rooms
+	oldIndex := m.roomSelected
+	wasVisible := oldIndex >= m.roomScroll && oldIndex < m.roomScroll+m.roomVisibleRows()
+	m.roomEntries = append([]RoomInfo(nil), rooms...)
+	m.sortRoomEntries()
 	selected := -1
-	for i, room := range rooms {
+	for i, room := range m.roomEntries {
 		if had && room.Name == old.Name && room.ID == old.ID {
 			selected = i
 			break
@@ -121,10 +128,13 @@ func (m *model) updateRoomDirectory(rooms []RoomInfo) {
 			break
 		}
 	}
-	if selected < 0 && len(rooms) > 0 {
-		selected = min(max(0, m.roomSelected), len(rooms)-1)
+	if selected < 0 && len(m.roomEntries) > 0 {
+		selected = min(max(0, m.roomSelected), len(m.roomEntries)-1)
 	}
 	m.roomSelected = selected
+	if oldIndex != selected {
+		m.roomLastClick = ""
+	}
 	current, ok := m.selectedRoom()
 	if !had || !ok || current.ID != old.ID || current.Name != old.Name {
 		m.roomDetails = nil
@@ -132,7 +142,7 @@ func (m *model) updateRoomDirectory(rooms []RoomInfo) {
 		m.roomShowMore = false
 	}
 	m.clampRoomBrowser()
-	if !had || !ok || current.ID != old.ID || current.Name != old.Name {
+	if !had || !ok || current.ID != old.ID || current.Name != old.Name || wasVisible && oldIndex != selected {
 		m.revealRoomSelection()
 	}
 	m.requestRoomInfo()
@@ -211,7 +221,8 @@ func (m model) roomInfoRows() []string {
 		info = *m.roomDetails
 	}
 	rows := []string{m.styles.accent.Render(roomDisplayName(info)),
-		m.styles.app.Render(fmt.Sprintf("Online users: %d", info.Online)),
+		m.styles.app.Render(fmt.Sprintf("Online users: %d", roomActiveCount(info))),
+		m.styles.app.Render(fmt.Sprintf("Total users: %d", info.Online)),
 		m.styles.app.Render("History: " + map[bool]string{true: "Enabled", false: "Disabled"}[info.HistoryEnabled]),
 		m.styles.app.Render("Persistent: " + yesNo(info.Settings.Persistent)),
 	}
@@ -260,26 +271,171 @@ func (m model) roomInfoRows() []string {
 	return rows
 }
 
-func (m model) roomColumns(width int) (name, count, history, arrow int) {
-	if m.roomCompact() && width >= 9 {
-		arrow = 1
+// The wire's Online count includes parked connections for compatibility.
+// In the browser, Online means foreground users; Total includes away users.
+func roomActiveCount(info RoomInfo) int { return max(0, info.Online-info.Away) }
+
+type roomSortField int
+
+const (
+	roomSortName roomSortField = iota
+	roomSortOnline
+	roomSortTotal
+	roomSortHistory
+)
+
+func (m *model) sortRoomEntries() {
+	sort.SliceStable(m.roomEntries, func(i, j int) bool {
+		a, b := m.roomEntries[i], m.roomEntries[j]
+		switch m.roomSort {
+		case roomSortOnline:
+			if x, y := roomActiveCount(a), roomActiveCount(b); x != y {
+				return x > y
+			}
+		case roomSortTotal:
+			if a.Online != b.Online {
+				return a.Online > b.Online
+			}
+		case roomSortHistory:
+			if a.HistoryEnabled != b.HistoryEnabled {
+				return a.HistoryEnabled
+			}
+		}
+		x, y := strings.ToLower(roomDisplayName(a)), strings.ToLower(roomDisplayName(b))
+		if x != y {
+			return x < y
+		}
+		if a.Name != b.Name {
+			return a.Name < b.Name
+		}
+		return a.ID < b.ID
+	})
+}
+func (m *model) setRoomSort(field roomSortField) {
+	selected, had := m.selectedRoom()
+	m.roomSort = field
+	m.roomLastClick = ""
+	m.sortRoomEntries()
+	if had {
+		for i, info := range m.roomEntries {
+			if info.Name == selected.Name && info.ID == selected.ID {
+				m.roomSelected = i
+				break
+			}
+		}
 	}
-	count = min(6, max(2, width/5))
-	history = min(7, max(2, width/4))
-	name = max(0, width-count-history-arrow)
-	return
+	m.revealRoomSelection()
+	m.clampRoomBrowser()
+}
+
+// Header and body share the exact same measured column starts and widths.
+// Wide panes get full labels; narrow panes keep all four columns readable
+// using abbreviations before finally falling back to names alone.
+type roomColumnLayout struct {
+	widths [4]int
+	labels [4]string
+	arrow  int
+	gap    int
+}
+
+func (m model) roomColumns(width int) roomColumnLayout {
+	c := roomColumnLayout{labels: [4]string{"Name", "Online", "Total", "History"}, gap: 1}
+	if width <= 0 {
+		return c
+	}
+	if m.roomCompact() && width >= 9 {
+		c.arrow = 1
+	}
+	available := width - c.arrow
+	if available < 25 {
+		c.labels = [4]string{"Name", "On", "Tot", "Hist"}
+	}
+	if available < 16 {
+		c.labels = [4]string{"N", "O", "T", "H"}
+	}
+	if available < 7 {
+		c.widths[0] = available
+		c.labels[0] = "Name"
+		return c
+	}
+	remaining := available - 3*c.gap
+	for i := 1; i < 4; i++ {
+		c.widths[i] = lipgloss.Width(c.labels[i])
+		remaining -= c.widths[i]
+	}
+	c.widths[0] = max(1, remaining)
+	return c
+}
+func (c roomColumnLayout) start(i int) int {
+	if i == 0 {
+		return 0
+	}
+	x := c.widths[0] + c.arrow
+	for j := 1; j <= i; j++ {
+		if c.widths[j] > 0 {
+			x += c.gap
+		}
+		if j < i {
+			x += c.widths[j]
+		}
+	}
+	return x
+}
+func (m model) roomHeaderAt(x, y int) (roomSortField, bool) {
+	if !m.roomsOpen || m.roomCreating || m.roomCompact() && m.roomCompactInfo || y != 3 || m.messageHeight() < 2 {
+		return 0, false
+	}
+	left, _ := m.roomWidths()
+	width := max(0, left-m.scrollbarColumns())
+	x -= m.themeBrowserContentStartX()
+	c := m.roomColumns(width)
+	for i, label := range c.labels {
+		start := c.start(i)
+		labelWidth := min(c.widths[i], lipgloss.Width(label))
+		if labelWidth > 0 && x >= start && x < start+labelWidth {
+			return roomSortField(i), true
+		}
+	}
+	return 0, false
+}
+func (m model) renderRoomDirectoryHeader(width int) string {
+	c := m.roomColumns(width)
+	bg := lipgloss.Color(m.cfg.Theme.Background)
+	hover, hovered := m.roomHeaderAt(m.lastMouseX, m.lastMouseY)
+	hovered = hovered && m.mousePositionKnown && !m.cfg.DisableMouse
+	row := ""
+	for i, label := range c.labels {
+		if c.widths[i] == 0 {
+			continue
+		}
+		if i > 0 {
+			row += m.styles.app.Render(strings.Repeat(" ", c.gap))
+		}
+		style := m.styles.status
+		if roomSortField(i) == m.roomSort {
+			style = m.styles.accent
+		}
+		if hovered && hover == roomSortField(i) {
+			style = style.Background(lipgloss.Color(m.cfg.Theme.MentionBackgroundColor))
+		}
+		row += fitThemeRowWithBackground(style.Render(truncateANSI(label, c.widths[i])), c.widths[i], bg)
+		if i == 0 && c.arrow > 0 {
+			row += m.styles.app.Render(strings.Repeat(" ", c.arrow))
+		}
+	}
+	return fitThemeRowWithBackground(row, width, bg)
 }
 
 func (m model) renderRoomDirectoryRow(info RoomInfo, index, width int) string {
-	name, count, history, arrow := m.roomColumns(width)
+	c := m.roomColumns(width)
 	bg := lipgloss.Color(m.cfg.Theme.Background)
 	nameStyle := m.styles.app
 	if index == m.roomSelected {
 		nameStyle = m.styles.accent
 	}
-	label := roomDisplayName(info)
+	name := roomDisplayName(info)
 	if info.Name == m.room {
-		label += " *"
+		name += " *"
 	}
 	historyStyle := m.styles.status
 	value := "Off"
@@ -287,12 +443,21 @@ func (m model) renderRoomDirectoryRow(info RoomInfo, index, width int) string {
 		historyStyle = m.styles.accent
 		value = "On"
 	}
-	row := fitThemeRowWithBackground(nameStyle.Render(truncateANSI(label, name)), name, bg)
-	if arrow > 0 {
-		row += m.styles.accent.Render(">")
+	values := [4]string{name, fmt.Sprint(roomActiveCount(info)), fmt.Sprint(info.Online), value}
+	styles := [4]lipgloss.Style{nameStyle, m.styles.app, m.styles.app, historyStyle}
+	row := ""
+	for i, v := range values {
+		if c.widths[i] == 0 {
+			continue
+		}
+		if i > 0 {
+			row += m.styles.app.Render(strings.Repeat(" ", c.gap))
+		}
+		row += fitThemeRowWithBackground(styles[i].Render(truncateANSI(v, c.widths[i])), c.widths[i], bg)
+		if i == 0 && c.arrow > 0 {
+			row += m.styles.accent.Render(">")
+		}
 	}
-	row += fitThemeRowWithBackground(m.styles.app.Render(fmt.Sprint(info.Online)), count, bg)
-	row += fitThemeRowWithBackground(historyStyle.Render(value), history, bg)
 	return fitThemeRowWithBackground(row, width, bg)
 }
 
@@ -321,9 +486,8 @@ func (m model) roomRail(total, visible, scroll, index int) string {
 func (m model) renderRoomList(width, height int) []string {
 	bg := lipgloss.Color(m.cfg.Theme.Background)
 	bodyWidth := max(0, width-m.scrollbarColumns())
-	name, count, history, arrow := m.roomColumns(bodyWidth)
 	rows := []string{m.roomHead(m.styles.accent.Render("ROOMS"), m.styles.accent.Render("[Create]"), width)}
-	rows = append(rows, fitThemeRowWithBackground(m.styles.status.Render("Room"), name+arrow, bg)+fitThemeRowWithBackground(m.styles.status.Render("Online"), count, bg)+fitThemeRowWithBackground(m.styles.status.Render("History"), history, bg))
+	rows = append(rows, m.renderRoomDirectoryHeader(bodyWidth))
 	for i := 0; i < m.roomVisibleRows(); i++ {
 		index := m.roomScroll + i
 		line := ""
@@ -375,19 +539,9 @@ func (m model) renderRoomBrowser() string {
 	bg := lipgloss.Color(m.cfg.Theme.Background)
 	var content string
 	if m.roomCreating {
-		rows := []string{
-			m.styles.accent.Render("CREATE ROOM"),
-			m.styles.app.Render("Enter room name in the message box."),
-			m.styles.app.Render("History (Tab): ") + m.styles.accent.Render(onOff(m.roomCreateHistory)),
-		}
-		if m.client != nil && m.client.initialPacket.RoomLifecycle {
-			rows = append(rows,
-				m.styles.app.Render("Persistent (F2): ")+m.styles.accent.Render(onOff(m.roomCreateSettings.Persistent)),
-				m.styles.app.Render("Auto-close (F3): ")+m.styles.accent.Render(autoCloseLabel(m.roomCreateSettings)),
-				m.styles.app.Render("Anyone can close (F4): ")+m.styles.accent.Render(onOff(m.roomCreateSettings.AnyoneCanClose)))
-		}
-		rows = append(rows, m.styles.accent.Render("[Cancel] [Create & Join]"), m.styles.status.Render(m.roomJoinError))
-		content = strings.Join(fitThemeRows(rows, height, m.chatInnerWidth(m.width), bg), "\n")
+		rows := m.roomCreationRows()
+		offset := m.roomCreationOffset()
+		content = strings.Join(fitThemeRows(rows[offset:], height, m.chatInnerWidth(m.width), bg), "\n")
 	} else if right == 0 {
 		rows := m.renderRoomList(left, height)
 		if m.roomCompactInfo {
@@ -417,11 +571,14 @@ func (m *model) beginRoomCreation() {
 	}
 	m.roomCreating = true
 	m.roomCreateHistory = false
+	m.roomCreateFocus = -1
+	m.roomCreateScroll = 0
 	m.roomCreateSettings = RoomSettings{}
 	m.roomDraftBackup = m.input.Value()
 	m.roomReplyBackup = m.replyTargetID
 	m.replyTargetID = ""
 	m.input.Placeholder = "Enter room name…"
+	m.input.Focus()
 	if m.isTyping && m.client != nil {
 		m.sendTyping(false)
 	}
@@ -439,6 +596,7 @@ func (m *model) cancelRoomCreation() {
 	m.replyTargetID = m.roomReplyBackup
 	m.roomReplyBackup = ""
 	m.input.Placeholder = "Type a message…"
+	m.input.Focus()
 	m.input.Reset()
 	m.input.CharLimit = maxLongMessage
 	m.input.SetValue(m.roomDraftBackup)
@@ -461,30 +619,7 @@ func (m *model) finishRoomCreation() tea.Cmd {
 }
 func (m *model) roomBrowserKey(key tea.KeyPressMsg) tea.Cmd {
 	if m.roomCreating {
-		switch key.Keystroke() {
-		case "esc", "escape":
-			m.cancelRoomCreation()
-		case "tab":
-			m.roomCreateHistory = !m.roomCreateHistory
-		case "f2", "f3", "f4":
-			if m.client != nil && m.client.initialPacket.RoomLifecycle {
-				switch key.Keystroke() {
-				case "f2":
-					togglePersistence(&m.roomCreateSettings)
-				case "f3":
-					cycleAutoClose(&m.roomCreateSettings)
-				case "f4":
-					m.roomCreateSettings.AnyoneCanClose = !m.roomCreateSettings.AnyoneCanClose
-				}
-			}
-		case "enter":
-			return m.finishRoomCreation()
-		default:
-			var cmd tea.Cmd
-			m.input, cmd = m.input.Update(key)
-			return cmd
-		}
-		return nil
+		return m.roomCreationKey(key)
 	}
 	if m.roomCompact() && m.roomCompactInfo {
 		switch key.Keystroke() {
@@ -525,6 +660,14 @@ func (m *model) roomBrowserKey(key tea.KeyPressMsg) tea.Cmd {
 		m.roomCompactInfo = false
 	case "enter":
 		return m.joinSelectedRoom()
+	case "n":
+		m.setRoomSort(roomSortName)
+	case "o":
+		m.setRoomSort(roomSortOnline)
+	case "t":
+		m.setRoomSort(roomSortTotal)
+	case "h":
+		m.setRoomSort(roomSortHistory)
 	case "r":
 		m.requestRooms()
 	case "c":
@@ -589,28 +732,10 @@ func (m *model) roomBrowserClick(x, y int) tea.Cmd {
 		return nil
 	}
 	if m.roomCreating {
-		if row == 2 {
-			m.roomCreateHistory = !m.roomCreateHistory
-		}
-		actionRow := 3
-		if m.client != nil && m.client.initialPacket.RoomLifecycle {
-			actionRow = 6
-			switch row {
-			case 3:
-				togglePersistence(&m.roomCreateSettings)
-			case 4:
-				cycleAutoClose(&m.roomCreateSettings)
-			case 5:
-				m.roomCreateSettings.AnyoneCanClose = !m.roomCreateSettings.AnyoneCanClose
-			}
-		}
-		if row == actionRow {
-			if x < 8 {
-				m.cancelRoomCreation()
-			} else {
-				return m.finishRoomCreation()
-			}
-		}
+		return m.roomCreationClick(x, row)
+	}
+	if field, ok := m.roomHeaderAt(x+m.themeBrowserContentStartX(), y); ok {
+		m.setRoomSort(field)
 		return nil
 	}
 	left, right := m.roomWidths()
@@ -678,8 +803,9 @@ func (m *model) roomBrowserClick(x, y int) tea.Cmd {
 			return nil
 		}
 		room := m.roomEntries[index]
-		name, _, _, arrow := m.roomColumns(width - m.scrollbarColumns())
-		if arrow > 0 && x == name {
+		columns := m.roomColumns(width - m.scrollbarColumns())
+		name := columns.widths[0]
+		if columns.arrow > 0 && x == name {
 			m.selectRoom(index)
 			m.roomCompactInfo = true
 			return nil

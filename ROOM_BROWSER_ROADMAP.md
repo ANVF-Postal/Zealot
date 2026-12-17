@@ -31,12 +31,17 @@
   divider like Themes. Reuse shared row fitting, scrollbar geometry,
   hit-testing, compact-mode detection, and the existing composer as a text
   field rather than adding a second input.
-- Directory rows: name, online count, history status. Ordinary names use Main
+- Directory rows: Name, Online (foreground members), Total (foreground + away),
+  History. Click a heading to sort, descending for counts, enabled first for
+  history, and alphabetical for ties. Hover uses Mention highlight. Ordinary names use Main
   text, selected names Accent. Private names use Mention highlight as their
   background, selected or not. History Off uses Muted text; On uses Accent.
 - Names may contain spaces; existing underscored identifiers display with spaces
   and quoted CLI names normalize to the same identifier.
 - Single click selects, double click joins, Enter and dedicated [Join] join.
+  Keyboard-only users can sort with N/O/T/H. Creation uses Up/Down or Tab
+  to change focus and Left/Right or Enter to adjust options; function keys
+  are not required.
   Retain selection by room ID as lists refresh. Compact mode hides the info
   pane; a separate > affordance opens it in the entire chat viewport, and
   Back returns to the list. Resizing back restores the split.

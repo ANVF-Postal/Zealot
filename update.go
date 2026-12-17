@@ -78,7 +78,7 @@ func (m model) Update(
 		m.clampThemeSelection()
 		m.clampThemeDetailsScroll()
 		if m.optionsOpen {m.clampOptionsScroll()}
-		if m.roomsOpen {m.roomDividerDrag=false;m.roomRailDrag=0;m.clampRoomBrowser()}
+		if m.roomsOpen {m.roomDividerDrag=false;m.roomRailDrag=0;m.clampRoomBrowser();if m.roomCreating {m.revealRoomCreationFocus()}}
 		m.splashScrollDragging = false
 		m.splashScrollbarHoldDirection = 0
 		m.splashScrollbarHoldGeneration++
@@ -218,6 +218,13 @@ func (m model) Update(
 		if m.usersOpen && m.roomControlView && mouse.Button==tea.MouseLeft && mouse.Y!=m.height-1 {m.roomControlClick(mouse.X,mouse.Y);return m,nil}
 		if mouse.Button==tea.MouseLeft && m.roomControlButtonContains(mouse.X,mouse.Y) {m.openRoomControl();return m,nil}
 		if m.roomsOpen && mouse.Button==tea.MouseLeft {
+			m.lastMouseX,m.lastMouseY,m.mousePositionKnown=mouse.X,mouse.Y,true
+			if m.mouseMotion!=nil {m.mouseMotion.record(mouse.X,mouse.Y)}
+			if m.roomCreating && m.inputSelectionContains(mouse.X,mouse.Y) {
+				m.selectRoomCreationFocus(-1)
+				x,y:=m.inputSelectionCoordinates(mouse.X,mouse.Y)
+				m.input.BeginSelection(x,y);m.inputSelecting=true;return m,nil
+			}
 			if mouse.Y==0 || mouse.Y>=2 && mouse.Y<2+m.messageHeight() {
 				cmd:=m.roomBrowserClick(mouse.X,mouse.Y)
 				return m,cmd
@@ -862,6 +869,7 @@ func (m model) Update(
 	if mouseMsg, ok := msg.(tea.MouseWheelMsg); ok {
 		if m.roomsOpen {
 			if m.cfg.DisableMouse{return m,nil}
+			if m.roomCreating {delta:=m.cfg.scrollLines();if mouseMsg.Button==tea.MouseWheelUp {delta=-delta};m.scrollRoomCreation(delta);return m,nil}
 			left,right:=m.roomWidths()
 			info:=m.roomCompact() && m.roomCompactInfo || right>0 && mouseMsg.X>=m.themeBrowserContentStartX()+left+1
 			delta:=m.cfg.scrollLines()
@@ -951,6 +959,7 @@ func (m model) Update(
 	if _,ok:=msg.(tea.PasteMsg);ok && m.usersOpen && m.roomControlView {return m,nil}
 	if paste, ok := msg.(tea.PasteMsg); ok && m.roomsOpen {
 		if m.roomCreating {
+			m.selectRoomCreationFocus(-1)
 			var cmd tea.Cmd
 			m.input, cmd = m.input.Update(paste)
 			return m, cmd
@@ -1387,6 +1396,7 @@ func (m *model) applyMouseMotion(x, y int) {
 
 	if m.roomsOpen && m.roomDividerDrag {m.setRoomDivider(x);return}
 	if m.roomsOpen && m.roomRailDrag!=0 {m.roomDragRail(y);return}
+	if m.roomsOpen && !m.inputSelecting {return}
 	if m.optionsOpen && m.optionsDividerDragging{m.setOptionsDivider(x);return}
 	if m.optionsOpen && m.optionsRailDragging!=0{m.dragOptionsRail(y);return}
 	if m.optionsOpen && m.optionsCategoryDragging{m.setOptionsCategoryThumb(y-m.optionsFirstY()-m.optionsCategoryDragOffset);return}

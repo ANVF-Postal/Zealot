@@ -78,9 +78,8 @@ func (m model) renderHeader() string {
 func appView(content string, hoverEnabled bool) tea.View {
 	v := tea.NewView(content)
 	v.AltScreen = true
-	// Passive pointer motion is needed only for message-body hover in the
-	// main chat. Panels have no hover targets, so keep click, wheel, and drag
-	// support without subscribing to every mouse movement.
+	// Passive pointer motion is needed for chat-message hover and sortable
+	// room headings. Other panels only need click, wheel, and drag events.
 	v.MouseMode = tea.MouseModeCellMotion
 	if hoverEnabled {
 		v.MouseMode = tea.MouseModeAllMotion
@@ -896,7 +895,8 @@ func (m model) renderViewWithChat(header, chatBox string, usersOpen, splashOpen 
 	// through another Width/Height Style.Render would make Lipgloss measure
 	// and wrap the entire ANSI-rich view again on every redraw.
 	content := lipgloss.JoinVertical(lipgloss.Left, parts...)
-	v:=appView(content, !usersOpen && !splashOpen && len(m.messages) > 0)
+	roomHeaderHover := m.roomsOpen && !m.roomCreating && !(m.roomCompact() && m.roomCompactInfo)
+	v := appView(content, (!usersOpen && !splashOpen && len(m.messages) > 0) || roomHeaderHover)
 	if m.cfg.DisableMouse{v.MouseMode=tea.MouseModeNone}
 	return v
 }
