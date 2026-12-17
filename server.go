@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"net"
 	"os"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -36,9 +35,11 @@ type serverClient struct {
 	typing    bool
 	whisperTarget string
 	ephemeral bool
+	away      bool
 }
 
 type roomState struct {
+	id             string
 	messages       []Packet
 	clients        map[string]*serverClient
 	historyEnabled bool
@@ -59,6 +60,7 @@ func newServer() *server {
 
 func (s *server) room(name string, historyEnabled bool) *roomState {
 	r := &roomState{
+		id:             nextMessageID(),
 		clients:        make(map[string]*serverClient),
 		polls:          make(map[string]*pollState),
 		historyEnabled: historyEnabled,
@@ -92,22 +94,7 @@ func (s *server) broadcast(
 
 // broadcastRoster sends a current, alphabetized room roster to every client.
 func (s *server) broadcastRoster(roomName string) {
-	s.mu.Lock()
-	room := s.rooms[roomName]
-	users := make([]User, 0)
-	if room != nil {
-		for _, client := range room.clients {
-			user := client.user
-			user.Typing = client.typing
-			users = append(users, user)
-		}
-	}
-	s.mu.Unlock()
-
-	sort.Slice(users, func(i, j int) bool {
-		return strings.ToLower(users[i].Name) < strings.ToLower(users[j].Name)
-	})
-	s.broadcast(roomName, Packet{Type: "users", Room: roomName, Users: users})
+	s.broadcast(roomName, Packet{Type: "users", Room: roomName, Users: s.roomRoster(roomName)})
 }
 
 func (c *serverClient) send(packet Packet) {
@@ -191,6 +178,9 @@ func (s *server) handle(conn net.Conn) {
 	}
 
 	user := hello.User
+	// Presence is set by this connection, not by handshake-supplied User fields.
+	user.Typing = false
+	user.Away = false
 
 	if strings.TrimSpace(user.Name) == "" {
 		user.Name = "Anonymous"
@@ -211,6 +201,15 @@ func (s *server) handle(conn net.Conn) {
 
 	s.mu.Lock()
 	room, exists := s.rooms[roomName]
+	// Browser operations are intentionally stricter than legacy CLI joins.
+	// An absent or recreated room must not silently become a new room with
+	// a different history policy.
+	if err := validateRoomAction(hello, roomName, room, exists); err != nil {
+		s.mu.Unlock()
+		_ = encoder.Encode(Packet{Type: "room_error", Text: err.Error()})
+		_ = writer.Flush()
+		return
+	}
 	// --add-history only establishes policy when creating a room. A normal
 	// join always inherits the existing room's policy; it must not need to
 	// repeat the creation flag. Passing the flag to an existing room is
@@ -247,6 +246,8 @@ func (s *server) handle(conn net.Conn) {
 
 	writeErr := client.enc.Encode(Packet{
 		Type:       "welcome",
+		RoomBrowser: true,
+		RoomID: room.id,
 		Room:       roomName,
 		User:       client.user,
 		AddHistory: historyEnabled,
@@ -342,6 +343,17 @@ func (s *server) handle(conn net.Conn) {
 		}
 
 		switch packet.Type {
+		case "list_rooms":
+			client.send(Packet{Type: "rooms", Rooms: s.listRooms()})
+		case "room_info":
+			info := s.inspectRoom(packet.Room, packet.RoomID)
+			if info == nil {
+				client.send(Packet{Type: "room_error", Room: packet.Room, Text: "This room no longer exists."})
+				continue
+			}
+			client.send(Packet{Type: "room_info", Room: info.Name, RoomInfo: info})
+		case "away":
+			s.setRoomAway(client, packet.Away)
 		case "fx_terminal_start":
 			if packet.FXSeconds<0 || packet.FXSeconds>chatFXMaxSeconds {
 				client.send(Packet{Type:"system",Room:roomName,Text:"Invalid terminal effect duration.",Time:time.Now().UTC()})
@@ -431,7 +443,7 @@ func (s *server) handle(conn net.Conn) {
 			s.broadcastGameResult(roomName, client, result)
 
 		case "whisper_typing":
-			s.setWhisperTyping(roomName, client, packet.WhisperTo, packet.Typing)
+			s.setWhisperTyping(roomName, client, packet.WhisperTo, packet.Typing && !client.away)
 
 		case "whisper":
 			s.setWhisperTyping(roomName, client, "", false)
@@ -638,7 +650,7 @@ func (s *server) handle(conn net.Conn) {
 			s.broadcastRoster(roomName)
 
 		case "typing":
-			typing := packet.Typing
+			typing := packet.Typing && !client.away
 
 			s.mu.Lock()
 			client.typing = typing
@@ -654,21 +666,7 @@ func (s *server) handle(conn net.Conn) {
 
 		case "who":
 			// Return a structured roster snapshot only to the requesting client.
-			s.mu.Lock()
-			room := s.rooms[roomName]
-			users := make([]User, 0)
-			if room != nil {
-				for _, connected := range room.clients {
-					user := connected.user
-					user.Typing = connected.typing
-					users = append(users, user)
-				}
-			}
-			s.mu.Unlock()
-			sort.Slice(users, func(i, j int) bool {
-				return strings.ToLower(users[i].Name) < strings.ToLower(users[j].Name)
-			})
-			client.send(Packet{Type: "users", Room: roomName, Users: users})
+			client.send(Packet{Type: "users", Room: roomName, Users: s.roomRoster(roomName)})
 
 		case "history_status":
 			s.mu.Lock()

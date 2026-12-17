@@ -9,6 +9,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/colorprofile"
 )
 
 // scaleScrollbarPosition maps one integer scrollbar range to another using
@@ -395,6 +396,15 @@ func (m model) usersPanelHeight() int {
 	return max(1, m.messageHeight()-1)
 }
 
+// Use a literal marker when the terminal cannot distinguish the muted
+// foreground. Keep wrapping and click geometry based on the displayed name.
+func (m model) rosterDisplayName(user User) string {
+	if user.Away && m.desiredColorProfile() == colorprofile.ASCII {
+		return "*" + user.Name
+	}
+	return user.Name
+}
+
 // userRowCount calculates the roster height without formatting every user.
 // Scroll clamping and scrollbar geometry need only this count, not rendered rows.
 func (m model) userRowCount() int {
@@ -408,7 +418,7 @@ func (m model) userRowCount() int {
 	nameWidth := max(1, width-5)
 	total := 0
 	for _, user := range m.onlineUsers {
-		parts := wrapText(user.Name, nameWidth)
+		parts := wrapText(m.rosterDisplayName(user), nameWidth)
 		if len(parts) == 0 {
 			total++
 		} else {
@@ -447,9 +457,9 @@ func (m model) userRowsRange(start, end int) []string {
 	rows := make([]string, 0, end-start)
 	rowIndex := 0
 	for _, user := range m.onlineUsers {
-		parts := wrapText(user.Name, nameWidth)
+		parts := wrapText(m.rosterDisplayName(user), nameWidth)
 		if len(parts) == 0 {
-			parts = []string{user.Name}
+			parts = []string{m.rosterDisplayName(user)}
 		}
 		rowEnd := rowIndex + len(parts)
 		if rowEnd > start && rowIndex < end {
@@ -459,6 +469,8 @@ func (m model) userRowsRange(start, end int) []string {
 				Bold(true)
 			marker := ""
 			switch {
+			case user.Away:
+				style = style.Foreground(lipgloss.Color(m.cfg.Theme.MutedTextColor)).Bold(false)
 			case m.userActivity[user.Name] > 0 && m.usersFrame%2 == 0:
 				marker = " [!]"
 			case user.Typing:
@@ -514,9 +526,9 @@ func (m model) userNameAt(x, y int) string {
 	targetRow := m.usersScroll + y - 3
 	row := 0
 	for _, user := range m.onlineUsers {
-		parts := wrapText(user.Name, nameWidth)
+		parts := wrapText(m.rosterDisplayName(user), nameWidth)
 		if len(parts) == 0 {
-			parts = []string{user.Name}
+			parts = []string{m.rosterDisplayName(user)}
 		}
 		for _, part := range parts {
 			partWidth := lipgloss.Width(part)

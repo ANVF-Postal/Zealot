@@ -17,6 +17,19 @@ type User struct {
 	Name   string `json:"name"`
 	Color  string `json:"color"`
 	Typing bool   `json:"typing,omitempty"`
+	Away   bool   `json:"away,omitempty"`
+}
+
+// RoomInfo is an authoritative directory snapshot. Users is included only in
+// a room_info response, not in every directory row. ID identifies this room
+// instance, even if a room with the same name is later recreated.
+type RoomInfo struct {
+	ID             string `json:"id"`
+	Name           string `json:"name"`
+	Online         int    `json:"online"`
+	Away           int    `json:"away"`
+	HistoryEnabled bool   `json:"history_enabled"`
+	Users          []User `json:"users,omitempty"`
 }
 
 // PollData is a per-viewer snapshot. Vote totals are withheld until that
@@ -37,6 +50,12 @@ type PollData struct {
 
 type Packet struct {
 	Type       string    `json:"type"`
+	RoomBrowser bool     `json:"room_browser,omitempty"`
+	RoomAction string    `json:"room_action,omitempty"`
+	RoomID     string    `json:"room_id,omitempty"`
+	Rooms      []RoomInfo `json:"rooms,omitempty"`
+	RoomInfo   *RoomInfo `json:"room_info,omitempty"`
+	Away       bool      `json:"away,omitempty"`
 	ID         string    `json:"id,omitempty"`
 	ReplyTo    string    `json:"reply_to,omitempty"`
 	Room       string    `json:"room,omitempty"`
