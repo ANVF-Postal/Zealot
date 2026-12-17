@@ -13,18 +13,57 @@ import (
 // UI model
 // -----------------------------------------------------------------------------
 
-type model struct {
-	terminalColorProfile colorprofile.Profile
-	terminalColorProfileKnown bool
-	requestedColorProfile colorprofile.Profile
-	colorProfileRequestPending bool
-	cfg          Config
+// roomViewState is the data that follows a room membership, not the terminal
+// screen. Derived render caches and animation timers belong to the foreground.
+type roomViewState struct {
 	room         string
 	roomExplicit   bool
 	historyEnabled bool
 	user           User
 	onlineCount    int
 	onlineUsers  []User
+	messages []Packet
+	revealedSpoilers map[string]bool
+	messageByID map[string]Packet
+	pollIndexByID map[string]int
+	replyIDsByMessageID map[string][]string
+	typing      map[string]User
+	typingOrder []string
+	privateTyping map[string]User
+	privateTypingOrder []string
+	terminalRoomUntil time.Time
+	terminalLocalUntil time.Time
+	fxRoom chatFXState
+	fxLastStopped string // last room effect, for /startfx after /stop
+	fxLastStoppedRoom string
+	fxLastSelfStopped string
+	fxLastSelfStoppedRoom string
+	fxLocal chatFXState
+	fxRoomMuted bool // local stop hides room FX without disturbing its state
+	fxLocalOverride bool
+	fxTerminalMuted bool // /stopfx self silences room typing locally
+	replyTargetID string
+	rainbowMode    bool
+	scroll int
+	notificationsReady bool
+	unreadBelow bool
+	draft string
+}
+
+type model struct {
+	roomViewState
+	roomBrowserState
+	roomMemberships map[string]*roomMembership
+	roomConnections *roomConnectionSet
+	roomJoinPending bool
+	roomsOpen bool
+	roomJoinError string
+
+	terminalColorProfile colorprofile.Profile
+	terminalColorProfileKnown bool
+	requestedColorProfile colorprofile.Profile
+	colorProfileRequestPending bool
+	cfg          Config
 	mentionUsernames []string
 	mentionTabMatches []string
 	mentionTabPrefix string
@@ -102,8 +141,6 @@ type model struct {
 
 	client *wireClient
 
-	messages []Packet
-	revealedSpoilers map[string]bool
 	longReader *Packet
 	longReaderScroll int
 	longReaderLines []string
@@ -112,9 +149,6 @@ type model struct {
 	longReaderDragOffset int
 	longReaderScrollbarHoldDirection int
 	longReaderScrollbarHoldGeneration int
-	messageByID map[string]Packet
-	pollIndexByID map[string]int
-	replyIDsByMessageID map[string][]string
 	messageRowsByID map[string]messageRowRange
 	// messageRowRanges stores the absolute row range of each message in history
 	// order. The full history needs these lightweight counts for scrolling,
@@ -132,7 +166,6 @@ type model struct {
 	pollHoveredOption int
 	mouseMotion *mouseMotionState
 	mouseMotionFrameGeneration int
-	replyTargetID string
 	highlightedMessageID string
 	navigationHighlightGeneration int
 	lastMouseX int
@@ -145,30 +178,15 @@ type model struct {
 	renderCacheWidth int
 	renderCacheValid bool
 
-	typing      map[string]User
-	typingOrder []string
-	privateTyping map[string]User
-	privateTypingOrder []string
 
 	// Visual effects are an optional, client-rendered chat decoration.
-	terminalRoomUntil time.Time
-	terminalLocalUntil time.Time
 	terminalReveals map[int]terminalReveal
-	fxRoom chatFXState
-	fxLastStopped string // last room effect, for /startfx after /stop
-	fxLastStoppedRoom string
-	fxLastSelfStopped string
-	fxLastSelfStoppedRoom string
-	fxLocal chatFXState
 	fxFading []chatFXFading
 	fxFire *doomFireState
 	fxBubbles *bubbleState
 	fxAquariumSalt uint64
 	fxAquarium *aquariumState
-	fxRoomMuted bool // local stop hides room FX without disturbing its state
-	fxLocalOverride bool
 	fxDisabled bool
-	fxTerminalMuted bool // /stopfx self silences room typing locally
 	fxFrame uint64
 	fxSalt uint64
 	fxRenderFPS int
@@ -182,11 +200,9 @@ type model struct {
 
 	input          textarea.Model
 	inputSelecting bool
-	rainbowMode    bool
 
 	width  int
 	height int
-	scroll int
 
 	scrollDragging bool
 	scrollDragOffset int
@@ -196,12 +212,10 @@ type model struct {
 	connected          bool
 	quitting            bool
 	status             string
-	notificationsReady bool
 
 	longSendConfirm bool
 	longSendConfirmDraft string
 	longSendConfirmGeneration int
-	unreadBelow bool
 	unreadFlashPhase int
 	unreadFlashGeneration int
 	quitConfirm           bool
@@ -285,26 +299,30 @@ func newModel(
 	// The cursor starts static. We only enable blinking once the
 	// user has actually entered text.
 
-	return model{
+	m := model{
+		roomViewState: roomViewState{
+			room: room, roomExplicit: roomExplicit, user: user,
+			typing: make(map[string]User), privateTyping: make(map[string]User),
+		},
 		cfg:          cfg,
 		splashOpen: cfg.ShowStartupSplash,
 		splashLogoIndex: min(max(0,cfg.ZealotLogo),len(splashLogos)-1),
 		fxDisabled: cfg.FXDisabled,
 		fxRenderFPS: cfg.FXFPS,
-		room:         room,
-		roomExplicit: roomExplicit,
-		user:         user,
 		mentionUsernames: []string{user.Name},
 		client:       client,
 		mouseMotion:  &mouseMotionState{},
-		typing:       make(map[string]User),
-		privateTyping: make(map[string]User),
 		userActivity: make(map[string]int),
 		input:        input,
 		connected:    true,
 		status:       "Connected",
 		styles:       makeStyles(cfg.Theme),
 	}
+	if client != nil {
+		m.roomConnections = newRoomConnectionSet(client)
+		m.roomMemberships = map[string]*roomMembership{room: {client: client}}
+	}
+	return m
 }
 
 func (m model) Init() tea.Cmd {
@@ -313,10 +331,8 @@ func (m model) Init() tea.Cmd {
 	// That would make an otherwise idle Zealot constantly repaint
 	// the terminal/tmux pane.
 	return tea.Batch(
-		readPacket(m.client),
-		tea.Tick(10*time.Second, func(time.Time) tea.Msg {
-			return notificationsReadyMsg{}
-		}),
+		readRoomPacket(m.client),
+		roomReadyCmd(m.client, 10*time.Second),
 	)
 }
 

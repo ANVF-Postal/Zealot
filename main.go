@@ -138,6 +138,7 @@ func main() {
 		client,
 	)
 
+	defer m.roomConnections.closeAll()
 	motionFilter := mouseMotionFilter{state: m.mouseMotion}
 	program := tea.NewProgram(m, tea.WithFilter(motionFilter.filter))
 

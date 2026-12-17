@@ -14,7 +14,7 @@ func TestSplashIncludesCenteredActionsAfterStats(t *testing.T) {
 	m.splashOpen = true
 	m.height = 60 // All splash actions must be visible for hitbox checks.
 	rows := m.splashRows()
-	if len(rows) < 4 || rows[len(rows)-4] != "" {
+	if len(rows) < 5 || rows[len(rows)-5] != "" {
 		t.Fatalf("splash actions must be separated from stats by a blank line")
 	}
 	for _, action := range []struct {
@@ -22,6 +22,7 @@ func TestSplashIncludesCenteredActionsAfterStats(t *testing.T) {
 		row int
 		contains func(int, int) bool
 	}{
+		{"[ROOM]", len(rows)-4, m.splashRoomButtonContains},
 		{"[COMMANDS]", len(rows)-3, m.splashCommandsButtonContains},
 		{"[THEMES]", len(rows)-2, m.splashThemesButtonContains},
 		{"[SETTINGS]", len(rows)-1, m.splashOptionsButtonContains},

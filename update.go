@@ -2,8 +2,6 @@ package main
 
 import (
 	"fmt"
-	"sort"
-	"strconv"
 	"strings"
 	"time"
 
@@ -54,6 +52,8 @@ func (m model) Update(
 			m.inputSelecting = false
 		}
 		m.themeDividerDragging = false
+		m.roomDividerDrag=false
+		m.roomRailDrag=0
 		m.optionsDividerDragging=false
 		m.optionsCategoryDragging=false
 		m.stopOptionsRails()
@@ -78,6 +78,7 @@ func (m model) Update(
 		m.clampThemeSelection()
 		m.clampThemeDetailsScroll()
 		if m.optionsOpen {m.clampOptionsScroll()}
+		if m.roomsOpen {m.roomDividerDrag=false;m.roomRailDrag=0;m.clampRoomBrowser()}
 		m.splashScrollDragging = false
 		m.splashScrollbarHoldDirection = 0
 		m.splashScrollbarHoldGeneration++
@@ -92,154 +93,30 @@ func (m model) Update(
 	// Network messages
 	// -------------------------------------------------------------------------
 
-	if batch, ok := msg.(historyBatchReceivedMsg); ok {
-		m.appendMessages(batch.Packets)
-		if batch.Complete {
-			readyCmd := tea.Tick(750*time.Millisecond, func(time.Time) tea.Msg {
-				return notificationsReadyMsg{}
-			})
-			return m, tea.Batch(readPacket(m.client), readyCmd)
-		}
-		return m, readPacket(m.client)
+	if event, ok := msg.(roomNetworkMsg); ok {
+		return m.handleRoomNetwork(event)
 	}
-
-	if received, ok := msg.(messageReceivedMsg); ok {
-		packet := Packet(received)
-		var unreadCmd tea.Cmd
-		if m.scroll>0 && (packet.Type=="message" || packet.Type=="whisper_result" || packet.Type=="me") {unreadCmd=m.markUnreadBelow()}
-
-		switch packet.Type {
-
-		case "online":
-			count, err := strconv.Atoi(packet.Text)
-			if err == nil {
-				m.onlineCount = count
-			}
-
-		case "users":
-			// Roster broadcasts keep this snapshot current for both the online
-			// panel and the /who command. They are not chat messages themselves.
-			m.onlineUsers = append([]User(nil), packet.Users...)
-			sort.Slice(m.onlineUsers, func(i, j int) bool {
-				return strings.ToLower(m.onlineUsers[i].Name) < strings.ToLower(m.onlineUsers[j].Name)
-			})
-			m.clampUsersScroll()
-			m.refreshMentionUsernames()
-
-		case "poll_result":
-			m.applyPollSnapshot(packet)
-
-		case "fx_state", "fx_terminal_state":
-			m.receiveChatFX(packet)
-			if m.fxSalt == 0 { m.fxSalt = uint64(time.Now().UnixNano()) }
-
-		case "message", "system", "me", "letter", "coinflip_result", "random_result", "roll_result", "fortune_result", "whisper_result", "theme_result":
-			m.appendMessage(packet)
-			m.terminalTrackMessage(packet)
-			if (packet.Type == "message" || packet.Type == "whisper_result") && packet.User.Name != m.user.Name {
-				m.userActivity[packet.User.Name] = 6
-			}
-
-		case "identity":
-			oldName := m.user.Name
-			if packet.User.Name != "" {
-				m.user.Name = packet.User.Name
-			}
-			if packet.User.Color != "" {
-				m.user.Color = packet.User.Color
-			}
-			if oldName != m.user.Name {
-				m.refreshMentionUsernames()
-			}
-			if oldName != m.user.Name && m.renderCacheValid {
-				m.rebuildMessageCache()
-			}
-
-		case "welcome":
-			// The server may have appended a numeric suffix to avoid a duplicate
-			// username. Use that canonical identity for outgoing messages and
-			// notification filtering.
-			oldName := m.user.Name
-			if packet.User.Name != "" {
-				m.user = packet.User
-			}
-			if oldName != m.user.Name {
-				m.refreshMentionUsernames()
-			}
-			if oldName != m.user.Name && m.renderCacheValid {
-				m.rebuildMessageCache()
-			}
-			m.historyEnabled = packet.AddHistory
-
-		case "history_state":
-			m.historyEnabled = packet.AddHistory
-
-		case "whisper_typing":
-			key := packet.User.Name
-			if packet.Typing {
-				if m.privateTyping == nil {
-					m.privateTyping = make(map[string]User)
-				}
-				if _, exists := m.privateTyping[key]; !exists {
-					m.privateTypingOrder = append(m.privateTypingOrder, key)
-				}
-				m.privateTyping[key] = packet.User
-			} else {
-				delete(m.privateTyping, key)
-				for i, name := range m.privateTypingOrder {
-					if name == key {
-						m.privateTypingOrder = append(m.privateTypingOrder[:i], m.privateTypingOrder[i+1:]...)
-						break
-					}
-				}
-			}
-
-		case "typing":
-			key := packet.User.Name
-
-			if packet.Typing {
-				if _, exists := m.typing[key]; !exists {
-					m.typingOrder = append(m.typingOrder, key)
-				}
-				m.typing[key] = packet.User
-			} else {
-				delete(m.typing, key)
-
-				for i, name := range m.typingOrder {
-					if name == key {
-						m.typingOrder = append(m.typingOrder[:i], m.typingOrder[i+1:]...)
-						break
-					}
-				}
-			}
-
-		case "history_end":
-			// Give the terminal a short settling period after the initial
-			// history replay before enabling notifications.
-			readyCmd := tea.Tick(750*time.Millisecond, func(time.Time) tea.Msg {
-				return notificationsReadyMsg{}
-			})
-			return m, tea.Batch(readPacket(m.client), readyCmd)
+	if refresh,ok:=msg.(roomRefreshMsg);ok {
+		if m.roomsOpen && refresh.generation==m.roomRefreshGeneration {
+			m.roomRefreshPending=false
+			m.requestRooms()
+			return m,m.scheduleRoomRefresh()
 		}
-
-		next := readPacket(m.client)
-		var commands []tea.Cmd
-		commands = append(commands, next,unreadCmd)
-		if packet.Type == "users" {
-			if animationCmd := m.startUsersAnimation(); animationCmd != nil {
-				commands = append(commands, animationCmd)
-			}
-		}
-		if packet.Type == "message" && packet.User.Name != m.user.Name {
-			if animationCmd := m.startUsersAnimation(); animationCmd != nil {
-				commands = append(commands, animationCmd)
-			}
-		}
-		if m.notificationsReady && m.shouldRingBell(packet) {commands=append(commands,terminalBellCmd())}
-		if fxCmd := m.ensureChatFXTick(); fxCmd != nil {
-			commands = append(commands, fxCmd)
-		}
-		return m, tea.Batch(commands...)
+		return m,nil
+	}
+	if result, ok := msg.(roomJoinResult); ok {
+		return m.finishRoomJoin(result)
+	}
+	if ready, ok := msg.(roomReadyMsg); ok {
+		if ready.client == m.client { m.notificationsReady = true } else if membership := m.membershipFor(ready.client); membership != nil { membership.state.notificationsReady = true }
+		return m, nil
+	}
+	switch msg.(type) {
+	case historyBatchReceivedMsg, messageReceivedMsg:
+		// Direct messages remain supported for existing tests; production
+		// readers always tag the socket that produced the event.
+		cmd := m.applyRoomNetwork(msg, true)
+		return m, tea.Batch(readRoomPacket(m.client), cmd)
 	}
 
 	if tick, ok := msg.(chatFXTickMsg); ok {
@@ -338,6 +215,17 @@ func (m model) Update(
 	switch mouse := msg.(type) {
 	case tea.MouseClickMsg:
 		if m.cfg.DisableMouse{return m,nil}
+		if m.roomsOpen && mouse.Button==tea.MouseLeft {
+			if mouse.Y==0 || mouse.Y>=2 && mouse.Y<2+m.messageHeight() {
+				cmd:=m.roomBrowserClick(mouse.X,mouse.Y)
+				return m,cmd
+			}
+			if mouse.Y!=m.height-1 {return m,nil}
+		} else if m.roomsOpen {return m,nil}
+		if m.splashRoomButtonContains(mouse.X,mouse.Y) && mouse.Button==tea.MouseLeft {
+			m.openRoomBrowser()
+			return m,nil
+		}
 		m.lastMouseX = mouse.X
 		m.lastMouseY = mouse.Y
 		m.mousePositionKnown = true
@@ -848,6 +736,8 @@ func (m model) Update(
 			m.inputSelecting = false
 		}
 		m.themeDividerDragging = false
+		m.roomDividerDrag=false
+		m.roomRailDrag=0
 		m.optionsDividerDragging=false
 		m.optionsCategoryDragging=false
 		m.stopOptionsRails()
@@ -967,6 +857,15 @@ func (m model) Update(
 	// -------------------------------------------------------------------------
 
 	if mouseMsg, ok := msg.(tea.MouseWheelMsg); ok {
+		if m.roomsOpen {
+			if m.cfg.DisableMouse{return m,nil}
+			left,right:=m.roomWidths()
+			info:=m.roomCompact() && m.roomCompactInfo || right>0 && mouseMsg.X>=m.themeBrowserContentStartX()+left+1
+			delta:=m.cfg.scrollLines()
+			if mouseMsg.Button==tea.MouseWheelUp {delta=-delta}
+			m.roomScrollBy(info,delta)
+			return m,nil
+		}
 		if m.cfg.DisableMouse{return m,nil}
 		step := m.cfg.scrollLines()
 		if m.optionsOpen && m.longReader == nil {
@@ -1046,10 +945,25 @@ func (m model) Update(
 	// Keyboard shortcuts
 	// -------------------------------------------------------------------------
 
+	if paste, ok := msg.(tea.PasteMsg); ok && m.roomsOpen {
+		if m.roomCreating {
+			var cmd tea.Cmd
+			m.input, cmd = m.input.Update(paste)
+			return m, cmd
+		}
+		return m, nil
+	}
 	handledNewline := false
 	previousInputHeight := m.input.Height()
 
 	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
+		if m.roomsOpen && keyMsg.Keystroke()!="ctrl+c" && keyMsg.Keystroke()!="ctrl+q" {
+			cmd:=m.roomBrowserKey(keyMsg)
+			return m,cmd
+		}
+		if keyMsg.Keystroke()=="ctrl+r" && !m.roomsOpen && !m.optionsOpen && !m.themesOpen && !m.commandsOpen && m.longReader==nil {
+			m.openRoomBrowser();return m,nil
+		}
 		if keyMsg.Keystroke() != "tab" {
 			m.resetMentionTabCompletion()
 		}
@@ -1465,6 +1379,8 @@ func (m *model) applyMouseMotion(x, y int) {
 	m.lastMouseY = y
 	m.mousePositionKnown = true
 
+	if m.roomsOpen && m.roomDividerDrag {m.setRoomDivider(x);return}
+	if m.roomsOpen && m.roomRailDrag!=0 {m.roomDragRail(y);return}
 	if m.optionsOpen && m.optionsDividerDragging{m.setOptionsDivider(x);return}
 	if m.optionsOpen && m.optionsRailDragging!=0{m.dragOptionsRail(y);return}
 	if m.optionsOpen && m.optionsCategoryDragging{m.setOptionsCategoryThumb(y-m.optionsFirstY()-m.optionsCategoryDragOffset);return}

@@ -303,6 +303,7 @@ func (m model) splashRows() []string {
 	rows = append(rows, center(m.styles.app.Render("History Enabled: ")+m.styles.accent.Render(historyStatus)))
 	rows = append(rows, center(m.styles.app.Render("Online users: ")+m.styles.accent.Render(fmt.Sprint(m.onlineCount))))
 	rows = append(rows, "")
+	rows = append(rows, m.styles.accent.Render(center("[ROOM]")))
 	rows = append(rows, m.styles.accent.Render(center("[COMMANDS]")))
 	rows = append(rows, m.styles.accent.Render(center("[THEMES]")))
 	rows = append(rows, m.styles.accent.Render(center("[SETTINGS]")))

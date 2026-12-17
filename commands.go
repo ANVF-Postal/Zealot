@@ -42,6 +42,11 @@ func (m *model) sendMessage(text string, replyTo string) bool {
 	if len(fields) == 0 {
 		return false
 	}
+	// Room directory and help are local navigation, never room messages.
+	if strings.EqualFold(fields[0], "/rooms") && len(fields)==1 {
+		m.openRoomBrowser()
+		return false
+	}
 	// Help is a local navigation command, never a room message.
 	if strings.EqualFold(fields[0], "/help") && len(fields)==1 {
 		m.usersOpen = false

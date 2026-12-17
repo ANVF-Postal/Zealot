@@ -21,6 +21,7 @@ var handbookPages = []struct {
 }{
 	{"CHAT", []handbookEntry{
 		{"/help", "Opens this command handbook."},
+		{"/rooms", "Opens the room browser."},
 		{"@user", "Lets you send a message that will be highlighted on the specified user's screen."},
 		{"/me", "Sends a message written in the third person."},
 		{"/poll question | option1 | option2", "Creates a single-choice poll with 2–6 options. Click your selected option again to retract your vote."},

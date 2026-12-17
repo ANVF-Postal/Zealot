@@ -106,6 +106,28 @@ func connectToServer(
 		}
 	}
 
+	return handshakeRoom(conn, Packet{Type: "hello", Room: room, User: user, AddHistory: addHistory, Ephemeral: ephemeral})
+}
+
+// Browser joins never start a second daemon. The running process must support
+// the new handshake, and a failed join leaves the previous connection intact.
+func connectBrowserRoom(info RoomInfo, user User, action string, history bool) (*wireClient, error) {
+	conn, err := net.DialTimeout("unix", socketPath, 5*time.Second)
+	if err != nil {
+		return nil, err
+	}
+	client, err := handshakeRoom(conn, Packet{Type: "hello", Room: info.Name, RoomID: info.ID, RoomAction: action, User: user, AddHistory: history})
+	if err != nil {
+		return nil, err
+	}
+	if !client.initialPacket.RoomBrowser {
+		_ = conn.Close()
+		return nil, fmt.Errorf("the Zealot daemon does not support room browsing")
+	}
+	return client, nil
+}
+
+func handshakeRoom(conn net.Conn, hello Packet) (*wireClient, error) {
 	client := &wireClient{
 		conn: conn,
 		enc:  json.NewEncoder(conn),
@@ -114,13 +136,7 @@ func connectToServer(
 		),
 	}
 
-	if err := client.send(Packet{
-		Type:      "hello",
-		Room:      room,
-		User:       user,
-		AddHistory: addHistory,
-		Ephemeral:  ephemeral,
-	}); err != nil {
+	if err := client.send(hello); err != nil {
 		_ = conn.Close()
 		return nil, err
 	}
@@ -137,7 +153,7 @@ func connectToServer(
 		return nil, fmt.Errorf("could not complete the Zealot handshake: %w", err)
 	}
 	_ = conn.SetReadDeadline(time.Time{})
-	if response.Type == "history_mismatch" {
+	if response.Type == "history_mismatch" || response.Type == "room_error" {
 		_ = conn.Close()
 		return nil, errors.New(response.Text)
 	}

@@ -20,7 +20,7 @@ func newMessageInteractionTestModel(width int, messages ...Packet) model {
 		width:    width,
 		height:   24,
 		input:    input,
-		messages: append([]Packet(nil), messages...),
+		roomViewState: roomViewState{messages: append([]Packet(nil), messages...)},
 		styles:   makeStyles(cfg.Theme),
 	}
 	m.rebuildMessageCache()

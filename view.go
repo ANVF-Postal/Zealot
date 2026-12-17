@@ -165,6 +165,9 @@ func (m model) View() tea.View {
 		return m.renderViewWithChat(header, chatBox, true, false)
 	}
 
+	if m.roomsOpen {
+		return m.renderViewWithChat(header, m.renderRoomBrowser(), false, true)
+	}
 	if m.optionsOpen {
 		return m.renderViewWithChat(header, m.renderOptionsBrowser(), false, true)
 	}
